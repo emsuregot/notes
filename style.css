@@ -62,3 +62,14 @@ img.web-button { display: inline-block; width: 88px; height: 31px; border-radius
 .table-wrap table { width: 100%; border-collapse: collapse; font-size: 1rem; line-height: 1.5; }
 .table-wrap th, .table-wrap td { padding: 8px 14px 8px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: normal; }
 .table-wrap th { border-bottom-color: var(--text); font-weight: 600; white-space: nowrap; }
+
+/* Writing: highlight, task lists, lists inside lists, links between notes */
+h4 { margin: 1.4em 0 0.4em; font-size: 1.0625rem; font-weight: 600; }
+mark { padding: 0 3px; border-radius: 3px; background: rgba(255, 213, 79, 0.45); color: inherit; }
+ul ul, ul ol, ol ul, ol ol { margin: 0.3em 0 0.3em; }
+li.task { list-style: none; margin-left: -1.3em; }
+li.task input { margin-right: 6px; vertical-align: -1px; }
+li.task.done { color: var(--muted); text-decoration: line-through; }
+blockquote > :last-child { margin-bottom: 0; }
+a.wikilink { text-decoration-style: dotted; text-decoration-color: currentColor; }
+.wiki-missing { color: var(--muted); border-bottom: 1px dashed var(--muted); cursor: help; }
