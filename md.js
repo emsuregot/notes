@@ -45,16 +45,39 @@ function imageHtml(alt, url) {
   return '<img src="' + esc(fixLink(url)) + '" alt="' + esc(alt) + '" loading="lazy">';
 }
 
+/* ---------- Links between notes ---------- */
+
+// The editor sets window.noteResolver(target) so it can look notes up by link name or title.
+// It returns { id, title } or null. The public page has none: it takes the target as a link name,
+// and view.js fills in the title of each linked note afterwards.
+function wikiHtml(target, label) {
+  var found = typeof window.noteResolver === "function" ? window.noteResolver(target) : undefined;
+
+  if (found === null) {
+    return '<span class="wiki-missing" title="No note with this name">' + esc(label || target) + "</span>";
+  }
+
+  var id = found ? found.id : target.replace(/[^a-zA-Z0-9_-]/g, "");
+  var words = label || (found ? found.title : "");
+
+  return '<a class="wikilink link-in" href="/#' + esc(id) + '" data-note="' + esc(id) + '"' + (words ? "" : ' data-lazy="1"') + ">" + esc(words || id) + "</a>";
+}
+
 // Links, pictures, bold, italic, code and bare web addresses inside a line.
 function inline(text) {
   var saved = [];
 
   function keep(html) { saved.push(html); return "\u0000" + (saved.length - 1) + "\u0000"; }
 
-  var out = text.replace(/`([^`]+)`/g, function (m, code) { return keep("<code>" + esc(code) + "</code>"); });
+  var out = String(text).replace(/`([^`]+)`/g, function (m, code) { return keep("<code>" + esc(code) + "</code>"); });
 
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, function (m, alt, url) {
     return keep(imageHtml(alt, url));
+  });
+
+  // [[note]] or [[note|words]]: a link to another note, like in Obsidian.
+  out = out.replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g, function (m, target, label) {
+    return keep(wikiHtml(target.trim(), (label || "").trim()));
   });
 
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, label, url) {
@@ -71,14 +94,15 @@ function inline(text) {
     return keep(linkHtml(label, url));
   });
 
-  out = out.replace(/https?:\/\/[^\s<]*[^\s<.,;:!?)]/g, function (url) {
+  out = out.replace(/https?:\/\/[^\s<\u0000]*[^\s<.,;:!?)\u0000]/g, function (url) {
     return keep(linkHtml(url, url));
   });
 
   out = esc(out)
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
-    .replace(/~~(.+?)~~/g, "<del>$1</del>");
+    .replace(/~~(.+?)~~/g, "<del>$1</del>")
+    .replace(/==(.+?)==/g, "<mark>$1</mark>");
 
   return out.replace(/\u0000(\d+)\u0000/g, function (m, i) { return saved[Number(i)]; });
 }
@@ -205,77 +229,144 @@ function codeBlockHtml(language, code) {
     "<pre><code>" + esc(code) + "</code></pre></div>";
 }
 
-/* ---------- Blocks ---------- */
+/* ---------- Lists, quotes and the rest, read line by line ---------- */
 
-function renderBlock(block) {
-  var lines = block.split("\n").map(function (line) { return line.trim(); }).filter(Boolean);
+var LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 
-  if (lines.length === 0) { return ""; }
+// A list. Lines indented further than their parent become a list inside it.
+function listHtml(lines, start, end) {
+  var first = lines[start].match(LIST_ITEM), indent = first[1].length, ordered = /\d/.test(first[2]);
+  var out = ordered ? "<ol>" : "<ul>", i = start;
 
-  var first = lines[0];
+  while (i < end) {
+    var m = lines[i].match(LIST_ITEM);
 
-  if (/^(-{3,}|\*{3,})$/.test(first)) { return "<hr>"; }
+    if (!m || m[1].length !== indent) { break; }
 
-  // Headings. Any lines underneath are treated as their own block.
-  var heading = first.match(/^(#{1,3})\s+(.+)$/);
+    var j = i + 1;
 
-  if (heading) {
-    var level = Math.max(2, heading[1].length);
-    var rest = lines.slice(1).join("\n");
-    var title = "<h" + level + ">" + inline(heading[2]) + "</h" + level + ">";
+    while (j < end) {
+      var n = lines[j].match(LIST_ITEM);
 
-    return rest ? title + "\n" + renderBlock(rest) : title;
+      if (n && n[1].length > indent) { j++; } else { break; }
+    }
+
+    var inner = j > i + 1 ? listHtml(lines, i + 1, j) : "";
+    var task = m[3].match(/^\[( |x|X)\]\s+(.*)$/);
+
+    if (task) {
+      var done = task[1] !== " ";
+
+      out += '<li class="task' + (done ? " done" : "") + '"><input type="checkbox" disabled' + (done ? " checked" : "") + "> " + inline(task[2]) + inner + "</li>";
+    } else {
+      out += "<li>" + inline(m[3]) + inner + "</li>";
+    }
+
+    i = j;
   }
 
-  if (lines.every(function (line) { return line.charAt(0) === ">"; })) {
-    return "<blockquote><p>" + lines.map(function (line) { return inline(line.replace(/^>\s?/, "")); }).join("<br>") + "</p></blockquote>";
+  return out + (ordered ? "</ol>" : "</ul>");
+}
+
+function blockMarkdown(source) {
+  var lines = String(source).split("\n"), out = [], i = 0;
+
+  function blank(l) { return !l.trim(); }
+  function special(l) {
+    var t = l.trim();
+
+    return /^\s*```/.test(l) || /^#{1,4}\s/.test(t) || /^\s*>/.test(l) || /^(-{3,}|\*{3,})$/.test(t) || LIST_ITEM.test(l) || isImageLine(t) || parseVideoLine(t);
   }
 
-  if (lines.every(function (line) { return /^[-*]\s+/.test(line); })) {
-    return "<ul>" + lines.map(function (line) { return "<li>" + inline(line.replace(/^[-*]\s+/, "")) + "</li>"; }).join("") + "</ul>";
+  while (i < lines.length) {
+    var line = lines[i], t = line.trim();
+
+    if (blank(line)) { i++; continue; }
+
+    var fence = line.match(/^(\s*)```\s*([\w+#.-]*)\s*$/);
+
+    if (fence) {
+      var code = [];
+
+      i++;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
+        code.push(fence[1] && lines[i].indexOf(fence[1]) === 0 ? lines[i].slice(fence[1].length) : lines[i]);
+        i++;
+      }
+      i++;
+      out.push(codeBlockHtml(fence[2], code.join("\n")));
+      continue;
+    }
+
+    var h = t.match(/^(#{1,4})\s+(.+)$/);
+
+    if (h) {
+      var level = Math.max(2, h[1].length);
+
+      out.push("<h" + level + ">" + inline(h[2]) + "</h" + level + ">");
+      i++;
+      continue;
+    }
+
+    if (/^(-{3,}|\*{3,})$/.test(t)) { out.push("<hr>"); i++; continue; }
+
+    if (/^\s*>/.test(line)) {
+      var quote = [];
+
+      while (i < lines.length && /^\s*>/.test(lines[i])) { quote.push(lines[i].replace(/^\s*>\s?/, "")); i++; }
+      out.push("<blockquote>" + blockMarkdown(quote.join("\n")) + "</blockquote>");
+      continue;
+    }
+
+    if (LIST_ITEM.test(line)) {
+      var from = i;
+
+      while (i < lines.length && LIST_ITEM.test(lines[i])) { i++; }
+      out.push(listHtml(lines, from, i));
+      continue;
+    }
+
+    if (parseVideoLine(t)) {
+      while (i < lines.length && parseVideoLine(lines[i].trim())) {
+        var v = parseVideoLine(lines[i].trim());
+
+        out.push(videoHtml(v.url, v.caption));
+        i++;
+      }
+      continue;
+    }
+
+    if (isImageLine(t)) {
+      var pictures = [];
+
+      while (i < lines.length && isImageLine(lines[i].trim()) && !parseVideoLine(lines[i].trim())) { pictures.push(lines[i].trim()); i++; }
+      out.push(renderImages(pictures));
+      continue;
+    }
+
+    if (t.indexOf("|") !== -1 && i + 1 < lines.length && isTableDivider(lines[i + 1].trim())) {
+      var rows = [t, lines[i + 1].trim()];
+
+      i += 2;
+      while (i < lines.length && lines[i].trim() && lines[i].indexOf("|") !== -1) { rows.push(lines[i].trim()); i++; }
+      out.push(renderTable(rows));
+      continue;
+    }
+
+    var paragraph = [];
+
+    while (i < lines.length && !blank(lines[i]) && (paragraph.length === 0 || !special(lines[i]))) { paragraph.push(lines[i].trim()); i++; }
+    out.push("<p>" + paragraph.map(inline).join("<br>") + "</p>");
   }
 
-  if (lines.every(function (line) { return /^\d+[.)]\s+/.test(line); })) {
-    return "<ol>" + lines.map(function (line) { return "<li>" + inline(line.replace(/^\d+[.)]\s+/, "")) + "</li>"; }).join("") + "</ol>";
-  }
-
-  if (lines.every(parseVideoLine)) {
-    return lines.map(function (line) {
-      var video = parseVideoLine(line);
-
-      return videoHtml(video.url, video.caption);
-    }).join("\n");
-  }
-
-  if (lines.every(isImageLine)) { return renderImages(lines); }
-
-  if (lines.length >= 2 && lines[0].indexOf("|") !== -1 && isTableDivider(lines[1])) { return renderTable(lines); }
-
-  return "<p>" + lines.map(inline).join("<br>") + "</p>";
+  return out.join("\n");
 }
 
 // The text of a note, as HTML. Set lite to true while writing (see mdLite).
 function markdown(source, lite) {
-  var codes = [];
-
   mdLite = Boolean(lite);
 
-  // Code blocks are lifted out first, so their blank lines and symbols aren't read as writing.
-  var text = String(source || "").replace(/\r\n?/g, "\n").trim().replace(/^([ \t]*)```[ \t]*([\w+#.-]*)[ \t]*\n([\s\S]*?)\n[ \t]*```[ \t]*$/gm, function (match, indent, language, code) {
-    var kept = code.split("\n").map(function (line) {
-      return indent && line.indexOf(indent) === 0 ? line.slice(indent.length) : line;
-    });
-
-    codes.push({ language: language, code: kept.join("\n") });
-
-    return "\n\n\u0001" + (codes.length - 1) + "\u0001\n\n";
-  });
-
-  return text.split(/\n\s*\n/).map(function (block) {
-    var found = block.trim().match(/^\u0001(\d+)\u0001$/);
-
-    return found ? codeBlockHtml(codes[Number(found[1])].language, codes[Number(found[1])].code) : renderBlock(block);
-  }).filter(Boolean).join("\n");
+  return blockMarkdown(String(source || "").replace(/\r\n?/g, "\n"));
 }
 
 /* ---------- A whole note ---------- */
