@@ -21,3 +21,44 @@ pre { overflow-x: auto; padding: 14px 16px; border: 1px solid var(--border); bor
 pre code { padding: 0; background: none; }
 .empty { color: var(--muted); }
 .foot { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.9375rem; }
+
+:root { --font-mono: ui-monospace, Menlo, Consolas, monospace; }
+
+/* A small arrow after links in text: ↗ opens another site, → stays on this one. */
+a.link-out::after, a.link-in::after { display: inline-block; margin-left: 0.2em; font-size: 0.8em; text-decoration: none; opacity: 0.6; transition: transform 0.15s ease, opacity 0.15s ease; }
+a.link-out::after { content: "\2197"; }
+a.link-in::after { content: "\2192"; }
+a.link-out:hover::after, a.link-in:hover::after { opacity: 1; }
+a.link-out:hover::after { transform: translate(1px, -1px); }
+a.link-in:hover::after { transform: translateX(2px); }
+
+del { color: var(--muted); }
+
+/* Pictures: one alone is full width, several in a row make a grid. */
+figure { margin: 0; }
+figcaption { margin-top: 8px; color: var(--muted); font-size: 0.9375rem; }
+.images { margin: 0 0 1.6em; }
+.images img { display: block; width: 100%; border-radius: 4px; }
+.images a { display: block; }
+.images.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.images.gallery img { aspect-ratio: 4 / 3; object-fit: cover; }
+img.web-button { display: inline-block; width: 88px; height: 31px; border-radius: 0; image-rendering: pixelated; vertical-align: middle; }
+
+/* YouTube */
+.video { margin: 0 0 1.6em; }
+.video-frame { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 4px; background: var(--border); }
+.video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video-stub { display: flex; align-items: center; justify-content: center; padding: 12px; color: var(--muted); font-size: 0.9375rem; text-align: center; }
+
+/* Code blocks with a Copy button, and tables */
+.code-block { position: relative; margin: 0 0 1.4em; }
+.code-block pre { margin: 0; padding: 16px 18px; overflow-x: auto; border: 1px solid var(--border); border-radius: 4px; font-family: var(--font-mono); font-size: 0.875rem; line-height: 1.6; overflow-wrap: normal; white-space: pre; tab-size: 2; }
+.code-block pre code { padding: 0; border-radius: 0; background: none; font-size: inherit; }
+.code-lang { position: absolute; top: 6px; left: 12px; color: var(--muted); font-family: var(--font-mono); font-size: 0.6875rem; letter-spacing: 0.04em; }
+.code-block:has(.code-lang) pre { padding-top: 30px; }
+.code-copy { position: absolute; top: 4px; right: 8px; padding: 2px 6px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.8125rem; cursor: pointer; }
+.code-copy:hover, .code-copy:focus-visible { color: var(--text); }
+.table-wrap { margin: 0 0 1.4em; overflow-x: auto; }
+.table-wrap table { width: 100%; border-collapse: collapse; font-size: 1rem; line-height: 1.5; }
+.table-wrap th, .table-wrap td { padding: 8px 14px 8px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: normal; }
+.table-wrap th { border-bottom-color: var(--text); font-weight: 600; white-space: nowrap; }
