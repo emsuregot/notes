@@ -17,6 +17,27 @@
     document.title = "Notes";
   }
 
+  // Links to other notes ([[...]]): fill in the title of each one, and mark the ones that do not exist.
+  function linkedNotes() {
+    Array.prototype.forEach.call(app.querySelectorAll("a[data-note]"), function (link) {
+      var id = link.getAttribute("data-note");
+
+      fetch("/n/" + id + ".md").then(function (r) {
+        if (!r.ok) { throw new Error("missing"); }
+        return r.text();
+      }).then(function (text) {
+        if (link.hasAttribute("data-lazy")) { link.textContent = parseNote(text).meta.title || "Untitled"; }
+      }).catch(function () {
+        var span = document.createElement("span");
+
+        span.className = "wiki-missing";
+        span.title = "This note does not exist";
+        span.textContent = link.textContent;
+        link.replaceWith(span);
+      });
+    });
+  }
+
   function show() {
     var id = noteId();
 
@@ -30,6 +51,7 @@
 
       document.title = note.meta.title || "Untitled";
       app.innerHTML = noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body });
+      linkedNotes();
     }).catch(function () { message("This note does not exist, or the link is wrong."); });
   }
 
