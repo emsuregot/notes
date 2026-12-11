@@ -50,6 +50,16 @@
     .err { color: #c0392b; } .ok { color: #2e8b57; }
     #linkbox { margin-top: 12px; }
 
+    /* Note-link suggestions while typing [[ */
+    .pop { position: fixed; z-index: 50; min-width: 220px; max-width: 360px; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); box-shadow: 0 6px 24px rgba(0,0,0,.18); font: 14px/1.4 system-ui, sans-serif; }
+    .pop button { display: block; width: 100%; margin: 0; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text); text-align: left; }
+    .pop button.on, .pop button:hover { background: var(--border); }
+    .pop small { color: var(--muted); }
+    .panel { margin: 18px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
+    .panel h3 { margin: 0 0 6px; font: 600 .8125rem system-ui, sans-serif; color: var(--muted); }
+    .panel .item { padding: 6px 8px; font-size: .875rem; }
+    .panel .miss { display: flex; gap: 6px; align-items: center; justify-content: space-between; margin: 0 0 4px; font-size: .875rem; }
+    .panel .miss button { padding: 3px 8px; font-size: .75rem; }
     @media (max-width: 1000px) { .split { grid-template-columns: minmax(0, 1fr); } .preview { position: static; max-height: none; } }
     @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } .side { position: static; max-height: 260px; order: -1; } }
   </style>
@@ -84,10 +94,13 @@
           <button type="button" data-act="bold" title="Bold (Ctrl+B)"><b>B</b></button>
           <button type="button" data-act="italic" title="Italic (Ctrl+I)"><i>I</i></button>
           <button type="button" data-act="strike" title="Crossed out"><s>S</s></button>
+          <button type="button" data-act="mark" title="Highlight">Mark</button>
+          <button type="button" data-act="wiki" title="Link to another note: type [[ and pick one">[[ ]]</button>
           <button type="button" data-act="link" title="Link (Ctrl+K)">Link</button>
           <button type="button" data-act="quote" title="Quote">Quote</button>
           <button type="button" data-act="ul" title="Bullet list">&bull; List</button>
           <button type="button" data-act="ol" title="Numbered list">1. List</button>
+          <button type="button" data-act="task" title="Task list">&#9745; List</button>
           <button type="button" data-act="code" title="Code block">Code</button>
           <button type="button" data-act="table" title="Table">Table</button>
           <button type="button" data-act="image" title="Picture from an address">Image</button>
@@ -104,8 +117,9 @@
           <button id="save" type="button">Save to GitHub</button>
           <button id="preview-btn" class="ghost" type="button">Hide preview</button>
           <button id="upload-btn" class="ghost" type="button">Upload picture</button>
-          <input id="upload" type="file" accept="image/*" hidden>
+          <input id="upload" type="file" accept="image/*" multiple hidden>
           <button id="copy" class="ghost" type="button" hidden>Copy link</button>
+          <button id="copy-blog" class="ghost" type="button" hidden title="Paste this in a blog post to turn a word into a link to this note">Copy for blog</button>
           <button id="delete" class="ghost" type="button" hidden>Delete</button>
         </div>
         <div id="msg"></div>
@@ -116,10 +130,12 @@
         <button id="new" type="button">+ New note</button>
         <input id="filter" type="search" placeholder="Search notes" aria-label="Search notes" autocomplete="off">
         <div id="list"></div>
+        <div id="panels"></div>
         <p class="bar"><button id="logout" class="ghost" type="button">Forget token</button></p>
       </aside>
     </div>
   </div>
+  <div class="pop" id="wiki-pop" hidden></div>
 </main>
 
 <script src="/md.js"></script>
@@ -162,6 +178,7 @@
 
   function renderPreview() {
     var box = $("preview");
+    updatePanels();
     if ($("split").classList.contains("no-preview")) return;
     var top = box.scrollTop;
     box.innerHTML = $("title").value || $("body").value
@@ -249,8 +266,165 @@
       if (!youtubeId(url)) { say("That does not look like a YouTube link.", "err"); return; }
       block(url.trim());
     },
-    hr: function () { block("---"); }
+    hr: function () { block("---"); },
+    mark: function () { wrap("==", "==", "highlighted"); },
+    task: function () { linePrefix("- [ ] "); },
+    wiki: function () {
+      var ta = $("body"), s = ta.selectionStart, e = ta.selectionEnd, chosen = ta.value.slice(s, e);
+      replaceRange(s, e, "[[" + chosen);
+      ta.setSelectionRange(s + 2 + chosen.length, s + 2 + chosen.length);
+      showPop();
+    }
   };
+
+  /* ---------- Links between notes ---------- */
+
+  var WIKI = /\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
+
+  // Finds a note by link name or by title (any capitals).
+  function resolveNote(target) {
+    var t = String(target).trim(), low = t.toLowerCase(), i;
+    for (i = 0; i < notes.length; i++) if (notes[i].id === t) return notes[i];
+    for (i = 0; i < notes.length; i++) if (notes[i].title.trim().toLowerCase() === low) return notes[i];
+    return null;
+  }
+  window.noteResolver = resolveNote;
+
+  // [[Some title]] becomes [[linkname|Some title]], so the public page needs no list of notes.
+  function normalizeLinks(text) {
+    return text.replace(WIKI, function (m, target, label) {
+      var n = resolveNote(target);
+      if (!n) return m;
+      var words = (label || "").trim() || (target.trim() === n.id ? n.title : target.trim());
+      return "[[" + n.id + "|" + words + "]]";
+    });
+  }
+
+  function targetsIn(text) {
+    var out = [], m;
+    WIKI.lastIndex = 0;
+    while ((m = WIKI.exec(text))) out.push(m[1].trim());
+    return out;
+  }
+
+  function createStub(title) {
+    var id = randomId(), d = new Date();
+    var date = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    say("Creating " + title + "...");
+    api("/contents/n/" + id + ".md", { method: "PUT", body: JSON.stringify({ message: "Note: " + title, content: b64encode(serialize({ title: title, date: date, time: "", body: "" })) }) }).then(function (r) {
+      notes.unshift({ id: id, sha: r.content.sha, title: title, date: date, time: "", body: "" });
+      var ta = $("body"), fixed = normalizeLinks(ta.value);
+      if (fixed !== ta.value) ta.value = fixed;
+      renderList(); changed(); say("Created. Open it from the list to write in it.", "ok");
+    }).catch(function (e) { say("Could not create: " + e.message, "err"); });
+  }
+
+  // Under the list: which notes link here, and links in this note that point nowhere.
+  function updatePanels() {
+    var box = $("panels"); box.innerHTML = "";
+    var mine = current ? notes.filter(function (n) { return n.id === current.id; })[0] : null;
+
+    if (mine) {
+      var back = notes.filter(function (n) {
+        return n.id !== mine.id && targetsIn(n.body).some(function (t) { var r = resolveNote(t); return r && r.id === mine.id; });
+      });
+      if (back.length) {
+        var p = document.createElement("div"); p.className = "panel"; p.innerHTML = "<h3>Linked from</h3>";
+        back.forEach(function (n) {
+          var b = document.createElement("button"); b.type = "button"; b.className = "item"; b.textContent = n.title;
+          b.onclick = function () { openNote(n); }; p.appendChild(b);
+        });
+        box.appendChild(p);
+      }
+    }
+
+    var seen = {}, missing = targetsIn($("body").value).filter(function (t) {
+      var k = t.toLowerCase(); if (seen[k] || resolveNote(t)) return false; seen[k] = 1; return true;
+    });
+    if (missing.length) {
+      var q = document.createElement("div"); q.className = "panel"; q.innerHTML = "<h3>Links to notes that do not exist</h3>";
+      missing.forEach(function (t) {
+        var row = document.createElement("div"); row.className = "miss";
+        var name = document.createElement("span"); name.textContent = t;
+        var go = document.createElement("button"); go.type = "button"; go.className = "ghost"; go.textContent = "Create";
+        go.onclick = function () { createStub(t); };
+        row.appendChild(name); row.appendChild(go); q.appendChild(row);
+      });
+      box.appendChild(q);
+    }
+  }
+
+  /* ---------- Suggestions while typing [[ ---------- */
+
+  var popItems = [], popIndex = 0;
+
+  function wikiContext() {
+    var ta = $("body"), pos = ta.selectionStart;
+    if (pos !== ta.selectionEnd) return null;
+    var before = ta.value.slice(0, pos), i = before.lastIndexOf("[[");
+    if (i < 0) return null;
+    var seg = before.slice(i + 2);
+    return /[\]\n|]/.test(seg) ? null : { start: i, query: seg, pos: pos };
+  }
+
+  function caretPoint(ta, pos) {
+    var d = document.createElement("div"), cs = getComputedStyle(ta);
+    ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "boxSizing", "tabSize"].forEach(function (p) { d.style[p] = cs[p]; });
+    d.style.cssText += ";position:absolute;visibility:hidden;top:0;left:0;white-space:pre-wrap;overflow-wrap:break-word;width:" + ta.offsetWidth + "px";
+    d.textContent = ta.value.slice(0, pos);
+    var mark = document.createElement("span"); mark.textContent = "\u200b"; d.appendChild(mark);
+    document.body.appendChild(d);
+    var r = ta.getBoundingClientRect(), line = parseFloat(cs.lineHeight) || 20;
+    var pt = { x: r.left + mark.offsetLeft - ta.scrollLeft, y: r.top + mark.offsetTop - ta.scrollTop + line };
+    d.remove();
+    return pt;
+  }
+
+  function hidePop() { $("wiki-pop").hidden = true; popItems = []; }
+
+  function showPop() {
+    var c = wikiContext(); if (!c) { hidePop(); return; }
+    var q = c.query.trim().toLowerCase();
+    popItems = notes.filter(function (n) { return (!current || n.id !== current.id) && (!q || n.title.toLowerCase().indexOf(q) !== -1); }).slice(0, 6)
+      .map(function (n) { return { id: n.id, title: n.title, date: n.date }; });
+    if (q && !resolveNote(c.query)) popItems.push({ create: true, title: c.query.trim() });
+    if (!popItems.length) { hidePop(); return; }
+    popIndex = Math.min(popIndex, popItems.length - 1);
+    var pop = $("wiki-pop"); pop.innerHTML = "";
+    popItems.forEach(function (it, i) {
+      var b = document.createElement("button"); b.type = "button"; b.className = i === popIndex ? "on" : "";
+      b.innerHTML = it.create ? "Link to a new note: <b></b>" : "<span></span> <small></small>";
+      if (it.create) b.querySelector("b").textContent = it.title; else { b.firstChild.textContent = it.title; b.lastChild.textContent = it.date; }
+      b.onmousedown = function (ev) { ev.preventDefault(); acceptPop(i); };
+      pop.appendChild(b);
+    });
+    var pt = caretPoint($("body"), c.pos);
+    pop.style.left = Math.min(pt.x, window.innerWidth - 380) + "px"; pop.style.top = pt.y + 4 + "px"; pop.hidden = false;
+  }
+
+  function acceptPop(i) {
+    var c = wikiContext(), it = popItems[i]; if (!c || !it) return;
+    var ta = $("body"), end = c.pos;
+    if (ta.value.slice(end, end + 2) === "]]") end += 2;
+    var text = it.create ? "[[" + it.title + "]]" : "[[" + it.id + "|" + it.title + "]]";
+    replaceRange(c.start, end, text);
+    ta.setSelectionRange(c.start + text.length, c.start + text.length);
+    hidePop();
+  }
+
+  // Enter keeps a list, a task list or a quote going. Enter on an empty item ends it.
+  function continueList(event) {
+    var ta = $("body"), pos = ta.selectionStart;
+    if (pos !== ta.selectionEnd) return false;
+    var v = ta.value, start = v.lastIndexOf("\n", pos - 1) + 1, line = v.slice(start, pos);
+    var m = line.match(/^(\s*)(?:([-*+])\s+(\[[ xX]\]\s+)?|(\d+)[.)]\s+|(>)\s?)(.*)$/);
+    if (!m) return false;
+    event.preventDefault();
+    if (!m[6].trim()) { replaceRange(start, pos, ""); ta.setSelectionRange(start, start); return true; }
+    var next = m[1] + (m[2] ? m[2] + " " + (m[3] ? "[ ] " : "") : m[4] ? (Number(m[4]) + 1) + ". " : "> ");
+    replaceRange(pos, pos, "\n" + next);
+    return true;
+  }
 
   /* ---------- Notes ---------- */
 
@@ -286,9 +460,9 @@
   }
 
   function showLink() {
-    if (!current) { $("linkbox").textContent = ""; $("copy").hidden = true; $("delete").hidden = true; return; }
+    if (!current) { $("linkbox").textContent = ""; $("copy").hidden = true; $("copy-blog").hidden = true; $("delete").hidden = true; return; }
     $("linkbox").textContent = "Link: " + HOST + current.id;
-    $("copy").hidden = false; $("delete").hidden = false;
+    $("copy").hidden = false; $("copy-blog").hidden = false; $("delete").hidden = false;
   }
 
   function leaveOk() { return !dirty || confirm("You have changes that are not saved. Leave them behind?"); }
@@ -312,7 +486,8 @@
   }
 
   function save() {
-    var title = $("title").value.trim(), body = $("body").value;
+    var title = $("title").value.trim(), body = normalizeLinks($("body").value);
+    if (body !== $("body").value) $("body").value = body;
     if (!title) { say("Give it a title.", "err"); return; }
     if (!body.trim()) { say("Write something first.", "err"); return; }
     var id = current ? current.id : ($("slug").value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || randomId());
@@ -340,18 +515,27 @@
       .catch(function (e) { say("Could not delete: " + e.message, "err"); });
   }
 
-  function upload(file) {
-    if (!file) return;
-    var name = Date.now().toString(36) + "-" + file.name.toLowerCase().replace(/[^a-z0-9.]+/g, "-");
-    var reader = new FileReader(); say("Uploading picture...");
-    reader.onload = function () {
-      var data = String(reader.result).split(",")[1];
-      api("/contents/img/" + name, { method: "PUT", body: JSON.stringify({ message: "Note picture: " + name, content: data }) }).then(function () {
-        block(HOST + "img/" + name);
-        say("Picture added. Save the note; it shows in about a minute.", "ok");
-      }).catch(function (e) { say("Could not upload: " + e.message, "err"); });
-    };
-    reader.readAsDataURL(file);
+  function uploadOne(file) {
+    return new Promise(function (resolve, reject) {
+      var name = Date.now().toString(36) + "-" + file.name.toLowerCase().replace(/[^a-z0-9.]+/g, "-");
+      var reader = new FileReader();
+      reader.onload = function () {
+        api("/contents/img/" + name, { method: "PUT", body: JSON.stringify({ message: "Note picture: " + name, content: String(reader.result).split(",")[1] }) })
+          .then(function () { resolve(HOST + "img/" + name); }, reject);
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // One or several pictures, from the button, paste or drag and drop.
+  function upload(files) {
+    files = Array.prototype.filter.call(files || [], function (f) { return /^image\//.test(f.type); });
+    if (!files.length) return;
+    say("Uploading " + files.length + (files.length === 1 ? " picture..." : " pictures..."));
+    files.reduce(function (p, f) {
+      return p.then(function () { return uploadOne(f).then(function (url) { block(url); }); });
+    }, Promise.resolve()).then(function () { say("Added. Save the note; the pictures show a minute after.", "ok"); })
+      .catch(function (e) { say("Could not upload: " + e.message, "err"); });
   }
 
   function connect() {
@@ -371,7 +555,30 @@
   $("connect").onclick = connect; $("new").onclick = blank; $("save").onclick = save; $("delete").onclick = remove;
   $("preview-btn").onclick = togglePreview;
   $("upload-btn").onclick = function () { $("upload").click(); };
-  $("upload").onchange = function () { upload(this.files[0]); this.value = ""; };
+  $("upload").onchange = function () { upload(this.files); this.value = ""; };
+  $("copy-blog").onclick = function () {
+    if (!current || !navigator.clipboard) return;
+    var n = notes.filter(function (x) { return x.id === current.id; })[0];
+    navigator.clipboard.writeText("[[note:" + current.id + "|" + (n ? n.title : "note") + "]]").then(function () { say("Copied. Paste it in a blog post; change the words after | to whatever word should be the link.", "ok"); });
+  };
+  $("body").addEventListener("paste", function (ev) {
+    var f = ev.clipboardData && ev.clipboardData.files; if (f && f.length) { ev.preventDefault(); upload(f); }
+  });
+  $("body").addEventListener("dragover", function (ev) { ev.preventDefault(); });
+  $("body").addEventListener("drop", function (ev) {
+    var f = ev.dataTransfer && ev.dataTransfer.files; if (f && f.length) { ev.preventDefault(); upload(f); }
+  });
+  $("body").addEventListener("input", function () { popIndex = 0; showPop(); });
+  $("body").addEventListener("click", showPop);
+  $("body").addEventListener("blur", function () { setTimeout(hidePop, 120); });
+  $("body").addEventListener("keydown", function (ev) {
+    if (!$("wiki-pop").hidden && popItems.length) {
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); popIndex = (popIndex + (ev.key === "ArrowDown" ? 1 : popItems.length - 1)) % popItems.length; showPop(); return; }
+      if (ev.key === "Enter" || ev.key === "Tab") { ev.preventDefault(); acceptPop(popIndex); return; }
+      if (ev.key === "Escape") { ev.preventDefault(); hidePop(); return; }
+    }
+    if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && !ev.ctrlKey && !ev.metaKey) continueList(ev);
+  });
   $("copy").onclick = function () { if (current && navigator.clipboard) navigator.clipboard.writeText(HOST + current.id).then(function () { say("Link copied.", "ok"); }); };
   $("logout").onclick = function () { store("notesEditToken", null); dirty = false; location.reload(); };
   $("filter").addEventListener("input", renderList);
