@@ -1,5 +1,6 @@
 :root { --bg: #fcfcfb; --text: #222; --muted: #6b6b68; --border: #e4e4e0; }
-@media (prefers-color-scheme: dark) { :root { --bg: #1b1b1a; --text: #e8e8e5; --muted: #9a9a95; --border: #333331; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #1b1b1a; --text: #e8e8e5; --muted: #9a9a95; --border: #333331; } }
+:root[data-theme="dark"] { --bg: #1b1b1a; --text: #e8e8e5; --muted: #9a9a95; --border: #333331; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 1.125rem/1.7 "Source Serif 4", Georgia, serif; -webkit-font-smoothing: antialiased; }
 main { max-width: 640px; margin: 0 auto; padding: 56px 24px 96px; overflow-wrap: anywhere; }
@@ -73,3 +74,8 @@ li.task.done { color: var(--muted); text-decoration: line-through; }
 blockquote > :last-child { margin-bottom: 0; }
 a.wikilink { text-decoration-style: dotted; text-decoration-color: currentColor; }
 .wiki-missing { color: var(--muted); border-bottom: 1px dashed var(--muted); cursor: help; }
+
+/* Light / dark switch: a small icon in the top corner. */
+.theme-toggle { position: fixed; top: 14px; right: 14px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--bg); color: var(--muted); cursor: pointer; }
+.theme-toggle:hover { border-color: var(--text); color: var(--text); }
+.theme-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
