@@ -3,6 +3,27 @@ title: "yasb comparision"
 date: 2026-12-11
 time: "19:39"
 ---
+## latest: 
+
+| Name | Detail |
+| --- | --- |
+| YouTube Search | Search YouTube directly from Quick Launch. |
+| Google Search | Retained Google as the default search engine. |
+| Firefox Integration | Opens web searches in Firefox when set as the default browser. |
+| Quick Launch Homepage | Displays available commands and search providers. |
+| Keyboard Shortcuts | Added a keyboard icon to display available keybindings. |
+| Dual Alt Support | Added an alternative shortcut for muting the microphone using Right Alt. |
+| Bug Fix | Fixed the crashing issue caused by duplicate web search providers. |
+
+| Action| keybinds |
+| --- | --- |
+| Quick Launch | Alt + Space |
+| Microphone Toggle | Left Alt + M |
+| Alternative Microphone Toggle | Ctrl + Alt + M (Right Alt + M on AltGr layouts) |
+| Pomodoro Timer | Alt + P |
+| Bug Fix | Removed duplicate web search providers to resolve crashing. |
+
+
 ## Comparision
 
 
