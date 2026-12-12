@@ -51,6 +51,13 @@ function imageHtml(alt, url) {
 // It returns { id, title } or null. The public page has none: it takes the target as a link name,
 // and view.js fills in the title of each linked note afterwards.
 function wikiHtml(target, label) {
+  // [[post:address|words]] is a link to a post on the blog.
+  if (/^post:/i.test(target)) {
+    var slug = target.slice(5).replace(/[^a-zA-Z0-9-]/g, "");
+
+    return linkHtml(label || slug, "https://jeffnet.blog/posts/" + slug + ".html");
+  }
+
   var found = typeof window.noteResolver === "function" ? window.noteResolver(target) : undefined;
 
   if (found === null) {
