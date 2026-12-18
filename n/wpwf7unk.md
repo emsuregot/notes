@@ -5,6 +5,12 @@ time: "23:30"
 ---
 ## Setup Guide
 
+
+
+https://notes.jeffnet.blog/img/mxtb1g01-firefox-project-user-theme-demo.png
+
+
+
 ### Requirements
 
 - Mozilla Firefox
