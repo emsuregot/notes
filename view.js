@@ -64,7 +64,7 @@
     var section = document.createElement("section");
 
     section.className = "note-graph";
-    section.innerHTML = "<h2>" + esc(title) + '</h2><p class="pg-note">' + esc(hint) + '</p><canvas class="pg-canvas"></canvas>';
+    section.innerHTML = "<h2>" + esc(title) + "</h2>" + (hint ? '<p class="pg-note">' + esc(hint) + "</p>" : "") + '<canvas class="pg-canvas"></canvas>';
     holder.appendChild(section);
 
     var canvas = section.querySelector("canvas");
@@ -78,6 +78,7 @@
 
   function showHome() {
     document.title = "Notes";
+    document.body.classList.remove("has-side");
 
     Promise.all([getText("/index.md").catch(function () { return ""; }), getIndex()]).then(function (got) {
       var intro = got[0].trim();
@@ -219,6 +220,25 @@
     });
   }
 
+  // The headings of a note, as a short list to jump around the page.
+  function contentsHtml(main) {
+    var heads = Array.prototype.slice.call(main.querySelectorAll("h2, h3"));
+    var used = {};
+
+    if (heads.length < 2) { return ""; }
+
+    return '<nav class="note-contents" aria-label="Contents"><h2>Contents</h2><ol>' + heads.map(function (h) {
+      var base = slugOf(h.textContent), id = base, n = 2;
+
+      while (used[id] || document.getElementById(id)) { id = base + "-" + n; n += 1; }
+
+      used[id] = true;
+      h.id = id;
+
+      return '<li class="' + (h.tagName === "H3" ? "sub" : "") + '"><a href="#' + esc(id) + '">' + esc(h.textContent) + "</a></li>";
+    }).join("") + "</ol></nav>";
+  }
+
   function showNote(id) {
     Promise.all([getText("/n/" + id + ".md"), getIndex()]).then(function (got) {
       var note = parseNote(got[0]);
@@ -226,16 +246,25 @@
       var folder = note.meta.folder || "";
 
       document.title = note.meta.title || "Untitled";
-      app.innerHTML = '<p class="crumbs"><a href="/">Notes</a>' + (folder ? ' <span>/</span> <a href="/#folder-' + esc(slugOf(folder)) + '">' + esc(folder) + "</a>" : "") + "</p>" +
-        noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body });
+      document.body.classList.add("has-side");
+      app.innerHTML = '<div class="note-layout"><div class="note-main"><p class="crumbs"><a href="/">Notes</a>' +
+        (folder ? ' <span>/</span> <a href="/#folder-' + esc(slugOf(folder)) + '">' + esc(folder) + "</a>" : "") + "</p>" +
+        noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body }) +
+        '</div><aside class="note-side"></aside></div>';
       markMissing();
+
+      var side = app.querySelector(".note-side");
+
+      side.innerHTML = contentsHtml(app.querySelector(".note-main"));
 
       var graph = connectionsOf(id, note.meta.title, note.body, index);
 
       Promise.all(graph.jobs).then(function () {
         if (graph.nodes.length > 1) {
-          addGraph(app, "Connections", "The notes and posts this one is linked with. Drag a dot, click one to open it. Hold Ctrl and scroll to zoom.", graph.nodes, graph.edges, 320);
+          addGraph(side, "Connections", "", graph.nodes, graph.edges, 260);
         }
+
+        if (!side.children.length) { side.remove(); document.body.classList.remove("has-side"); }
       });
     }).catch(function () { message("This note does not exist, or the link is wrong."); });
   }

@@ -113,3 +113,22 @@ a:hover { text-decoration-color: currentColor; }
 .folder li a, .folder-name { color: var(--text); }
 .folder li a:hover { color: var(--accent); }
 :focus-visible { outline-color: var(--accent); }
+
+/* A note: the writing, with contents and the graph in a column on the right (below it on narrow screens) */
+.note-side:empty { display: none; }
+.note-contents { margin: 0 0 28px; font-size: 0.9375rem; line-height: 1.5; }
+.note-contents h2, .note-side .note-graph h2 { margin: 0 0 8px; color: var(--muted); font: 0.72rem ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+.note-contents ol { margin: 0; padding: 0; list-style: none; }
+.note-contents li { margin: 0 0 6px; }
+.note-contents li.sub { padding-left: 14px; }
+.note-contents a { text-decoration: none; }
+.note-contents a:hover { text-decoration: underline; }
+.note-side .note-graph { margin: 0; padding: 0; border: 0; }
+.note-side .pg-canvas { height: 260px; }
+@media (max-width: 1099px) { .note-side { margin-top: 36px; } .note-side .note-graph { padding-top: 18px; border-top: 1px solid var(--border); } }
+@media (min-width: 1100px) {
+  body.has-side main { max-width: 1060px; }
+  .note-layout { display: grid; grid-template-columns: minmax(0, 640px) 260px; gap: 56px; align-items: start; }
+  .note-side { position: sticky; top: 28px; max-height: calc(100vh - 56px); overflow-y: auto; scrollbar-width: none; }
+  .note-side::-webkit-scrollbar { display: none; }
+}
