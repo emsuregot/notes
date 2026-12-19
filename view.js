@@ -1,10 +1,15 @@
-/* Shows one note, picked by the address: notes.jeffnet.blog/abc123 or notes.jeffnet.blog/#abc123.
-   There is no list of notes anywhere on this site. The writing is turned into a page by md.js. */
+/* The notes site.
+   notes.jeffnet.blog/            the index: some writing, then folders, then the notes in them, and a graph.
+   notes.jeffnet.blog/abc123      one note (also notes.jeffnet.blog/#abc123), with the notes it connects to.
+   Only notes put in a folder are listed. A note with no folder is still reachable by its link. */
 (function () {
   var app = document.getElementById("app");
+  var BLOG = "https://jeffnet.blog/";
 
   function noteId() {
     var fromHash = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+
+    if (/^folder-/.test(fromHash)) { fromHash = ""; }
     var fromPath = decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, "").replace(/\.html$/, ""));
 
     if (fromPath === "index" || fromPath === "404" || fromPath === "edit") { fromPath = ""; }
@@ -17,15 +22,191 @@
     document.title = "Notes";
   }
 
-  // Links to other notes ([[...]]): fill in the title of each one, and mark the ones that do not exist.
-  function linkedNotes() {
+  function getText(url) {
+    return fetch(url, { cache: "no-cache" }).then(function (r) {
+      if (!r.ok) { throw new Error("missing"); }
+      return r.text();
+    });
+  }
+
+  function getIndex() {
+    return getText("/notes.json").then(function (text) {
+      var data = JSON.parse(text);
+
+      return Array.isArray(data.notes) ? data.notes : [];
+    }).catch(function () { return []; });
+  }
+
+  function slugOf(text) {
+    return String(text).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "folder";
+  }
+
+  function stamp(note) { return String(note.date || "") ; }
+
+  function openGraphLink(node) {
+    if (!node.url) { return; }
+
+    if (node.url.charAt(0) === "#") {
+      var box = document.getElementById(node.url.slice(1));
+
+      if (box) {
+        box.open = true;
+        box.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+
+      return;
+    }
+
+    if (/^https?:/i.test(node.url)) { window.open(node.url, "_blank", "noopener"); } else { location.href = node.url; }
+  }
+
+  function addGraph(holder, title, hint, nodes, edges, height) {
+    var section = document.createElement("section");
+
+    section.className = "note-graph";
+    section.innerHTML = "<h2>" + esc(title) + '</h2><p class="pg-note">' + esc(hint) + '</p><canvas class="pg-canvas"></canvas>';
+    holder.appendChild(section);
+
+    var canvas = section.querySelector("canvas");
+
+    if (height) { canvas.style.height = height + "px"; }
+
+    createGraph({ canvas: canvas, zoomWithKey: true, open: openGraphLink }).setData({ nodes: nodes, edges: edges });
+  }
+
+  /* ---------- The index ---------- */
+
+  function showHome() {
+    document.title = "Notes";
+
+    Promise.all([getText("/index.md").catch(function () { return ""; }), getIndex()]).then(function (got) {
+      var intro = got[0].trim();
+      var notes = got[1];
+      var html = "";
+
+      if (intro) {
+        html += (/^#\s/.test(intro) ? "" : "<h1>Notes</h1>") + markdown(intro);
+      } else if (notes.length) {
+        html += "<h1>Notes</h1>";
+      }
+
+      if (!intro && !notes.length) { message("Notes here are shared by link."); return; }
+
+      var folders = {};
+
+      notes.forEach(function (note) { (folders[note.folder] = folders[note.folder] || []).push(note); });
+
+      var names = Object.keys(folders).sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
+
+      html += '<div class="folders">' + names.map(function (name) {
+        var list = folders[name].slice().sort(function (a, b) { return stamp(b) < stamp(a) ? -1 : stamp(b) > stamp(a) ? 1 : 0; });
+
+        return '<details class="folder" id="folder-' + esc(slugOf(name)) + '" open><summary><span class="folder-name">' + esc(name) +
+          '</span><span class="folder-count">' + list.length + "</span></summary><ul>" +
+          list.map(function (note) {
+            return '<li><a href="/' + esc(note.id) + '">' + esc(note.title || "Untitled") + "</a>" +
+              (note.date ? '<span class="note-date">' + esc(noteStamp(note.date, "")) + "</span>" : "") + "</li>";
+          }).join("") + "</ul></details>";
+      }).join("") + "</div>";
+
+      app.innerHTML = html;
+
+      var wanted = document.getElementById(location.hash.replace(/^#/, ""));
+
+      if (wanted && /^folder-/.test(wanted.id)) { wanted.open = true; setTimeout(function () { wanted.scrollIntoView(); }, 50); }
+
+      if (notes.length > 1) {
+        var nodes = [];
+        var byId = {};
+        var edges = [];
+
+        names.forEach(function (name) {
+          var folderNode = { key: "f:" + name, kind: "here", label: name, url: "#folder-" + slugOf(name), degree: folders[name].length + 2 };
+
+          nodes.push(folderNode);
+          folders[name].forEach(function (note) {
+            var node = { key: "n:" + note.id, kind: "note", label: note.title || "Untitled", url: "/" + note.id, degree: 1 };
+
+            byId[note.id] = node;
+            nodes.push(node);
+            edges.push({ a: folderNode, b: node });
+          });
+        });
+
+        notes.forEach(function (note) {
+          (note.links || []).forEach(function (id) {
+            if (byId[id] && byId[note.id]) { edges.push({ a: byId[note.id], b: byId[id] }); byId[id].degree += 1; byId[note.id].degree += 1; }
+          });
+        });
+
+        addGraph(app, "Graph", "Big dots are folders, small ones are notes, lines are links. Drag a dot, click one to open it. Hold Ctrl and scroll to zoom.", nodes, edges, 420);
+      }
+    });
+  }
+
+  /* ---------- One note ---------- */
+
+  function connectionsOf(id, title, body, index) {
+    var nodes = [{ key: "here", kind: "here", label: title || "This note", url: "", degree: 1 }];
+    var edges = [];
+    var seen = {};
+    var titles = {};
+    var jobs = [];
+
+    index.forEach(function (note) { titles[note.id] = note.title; });
+
+    function add(key, kind, label, url) {
+      if (seen[key]) { return; }
+
+      seen[key] = true;
+
+      var node = { key: key, kind: kind, label: label, url: url, degree: 1 };
+
+      nodes.push(node);
+      edges.push({ a: nodes[0], b: node });
+      nodes[0].degree += 1;
+
+      return node;
+    }
+
+    var pattern = /\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
+    var match;
+
+    while ((match = pattern.exec(body))) {
+      var target = match[1].trim();
+      var label = (match[2] || "").trim();
+
+      if (/^post:/i.test(target)) {
+        add("p:" + target.slice(5), "post", label || target.slice(5), BLOG + "posts/" + encodeURIComponent(target.slice(5)) + ".html");
+      } else if (/^[a-zA-Z0-9_-]+$/.test(target) && target !== id) {
+        var node = add("n:" + target, "note", label || titles[target] || target, "/" + target);
+
+        if (node && !titles[target]) {
+          jobs.push(fetchTitle(target, node));
+        }
+      }
+    }
+
+    // Notes in the index that link here.
+    index.forEach(function (note) {
+      if (note.id !== id && (note.links || []).indexOf(id) !== -1) { add("n:" + note.id, "note", note.title || "Untitled", "/" + note.id); }
+    });
+
+    return { nodes: nodes, edges: edges, jobs: jobs };
+  }
+
+  function fetchTitle(id, node) {
+    return getText("/n/" + id + ".md").then(function (text) {
+      node.label = parseNote(text).meta.title || node.label;
+    }).catch(function () { /* the note is missing: keep its name */ });
+  }
+
+  // Links to other notes ([[...]]) that do not exist are marked.
+  function markMissing() {
     Array.prototype.forEach.call(app.querySelectorAll("a[data-note]"), function (link) {
       var id = link.getAttribute("data-note");
 
-      fetch("/n/" + id + ".md").then(function (r) {
-        if (!r.ok) { throw new Error("missing"); }
-        return r.text();
-      }).then(function (text) {
+      getText("/n/" + id + ".md").then(function (text) {
         if (link.hasAttribute("data-lazy")) { link.textContent = parseNote(text).meta.title || "Untitled"; }
       }).catch(function () {
         var span = document.createElement("span");
@@ -38,23 +219,48 @@
     });
   }
 
-  function show() {
-    var id = noteId();
-
-    if (!id) { message("Notes here are shared by link."); return; }
-
-    fetch("/n/" + id + ".md", { cache: "no-cache" }).then(function (r) {
-      if (!r.ok) { throw new Error("missing"); }
-      return r.text();
-    }).then(function (text) {
-      var note = parseNote(text);
+  function showNote(id) {
+    Promise.all([getText("/n/" + id + ".md"), getIndex()]).then(function (got) {
+      var note = parseNote(got[0]);
+      var index = got[1];
+      var folder = note.meta.folder || "";
 
       document.title = note.meta.title || "Untitled";
-      app.innerHTML = noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body });
-      linkedNotes();
+      app.innerHTML = '<p class="crumbs"><a href="/">Notes</a>' + (folder ? ' <span>/</span> <a href="/#folder-' + esc(slugOf(folder)) + '">' + esc(folder) + "</a>" : "") + "</p>" +
+        noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body });
+      markMissing();
+
+      var graph = connectionsOf(id, note.meta.title, note.body, index);
+
+      Promise.all(graph.jobs).then(function () {
+        if (graph.nodes.length > 1) {
+          addGraph(app, "Connections", "The notes and posts this one is linked with. Drag a dot, click one to open it. Hold Ctrl and scroll to zoom.", graph.nodes, graph.edges, 320);
+        }
+      });
     }).catch(function () { message("This note does not exist, or the link is wrong."); });
   }
 
-  window.addEventListener("hashchange", show);
+  function show() {
+    var id = noteId();
+
+    if (id) { showNote(id); } else { showHome(); }
+  }
+
+  window.addEventListener("hashchange", function () {
+    var raw = location.hash.replace(/^#\/?/, "");
+
+    // "#f-folder" only jumps to a folder on the index.
+    if (/^folder-/.test(raw) && document.getElementById(raw)) {
+      var box = document.getElementById(raw);
+
+      box.open = true;
+      box.scrollIntoView({ behavior: "smooth", block: "start" });
+
+      return;
+    }
+
+    show();
+  });
+
   show();
 })();
