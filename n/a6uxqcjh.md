@@ -1,6 +1,7 @@
 ---
 title: "yasb comparision"
 date: 2026-12-11
+folder: "guide"
 time: "23:16"
 ---
 ## latest: 
