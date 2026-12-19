@@ -1,6 +1,7 @@
 ---
 title: "Firefox usercss readme."
 date: 2026-12-18
+folder: "guide"
 time: "23:30"
 ---
 ## Setup Guide
