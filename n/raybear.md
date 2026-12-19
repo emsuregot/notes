@@ -1,13 +1,22 @@
 ---
 title: "raybear"
 date: 2026-12-19
+folder: "guide"
 time: "22:18"
 ---
-https://notes.jeffnet.blog/img/mxunizj0-raybear.gif
-
 A keyboard-first launcher for Windows, with a little bear in the chat window.
 
 Press **Alt + Space** and start typing. Open an app, find a file, switch windows, set a reminder or ask a question. Press **Esc** and you're back where you were.
+
+
+
+https://notes.jeffnet.blog/img/mxuplt7p-raybear-over-a-midnight-ocean.png
+
+
+
+https://notes.jeffnet.blog/img/mxuplwod-raybear-launcher-and-local-ai-chat.png
+
+
 
 ## Why I built it
 
@@ -206,3 +215,5 @@ If Raybear won't open, run `Start.cmd` from the extracted folder. The startup lo
 Raybear is an independent Windows project inspired by [Raymarch v0.1.338](https://github.com/SylvanFranklin/raymarch/releases/tag/v0.1.338). It doesn't include the original Swift app or its plug-ins. The Windows build uses C#, Windows Forms and .NET Framework 4.8.
 
 I wanted the things I use most to be a few keystrokes away. If you only remember one shortcut from this page, make it **Alt + Space**.
+
+https://notes.jeffnet.blog/img/mxunizj0-raybear.gif
