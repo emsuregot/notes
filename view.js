@@ -14,7 +14,8 @@
 
     if (fromPath === "index" || fromPath === "404" || fromPath === "edit") { fromPath = ""; }
 
-    return (fromHash || fromPath).replace(/[^a-zA-Z0-9_-]/g, "");
+    // On /abc123 the id comes from the address; a #something there is only a jump to a heading.
+    return (fromPath || fromHash).replace(/[^a-zA-Z0-9_-]/g, "");
   }
 
   function message(text) {
@@ -275,7 +276,13 @@
     if (id) { showNote(id); } else { showHome(); }
   }
 
+  var lastId = noteId();
+
   window.addEventListener("hashchange", function () {
+    // Same note, only the #heading changed: the browser scrolls there by itself, nothing to redraw.
+    if (noteId() === lastId && lastId !== "" && location.pathname.replace(/\/+$/, "") !== "") { return; }
+
+    lastId = noteId();
     var raw = location.hash.replace(/^#\/?/, "");
 
     // "#f-folder" only jumps to a folder on the index.
@@ -290,6 +297,15 @@
 
     show();
   });
+
+  // The page scrollbar only shows while you scroll.
+  var scrollTimer = 0;
+
+  window.addEventListener("scroll", function () {
+    document.documentElement.classList.add("is-scrolling");
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(function () { document.documentElement.classList.remove("is-scrolling"); }, 700);
+  }, { passive: true });
 
   show();
 })();

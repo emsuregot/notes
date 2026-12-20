@@ -132,3 +132,13 @@ a:hover { text-decoration-color: currentColor; }
   .note-side { position: sticky; top: 28px; max-height: calc(100vh - 56px); overflow-y: auto; scrollbar-width: none; }
   .note-side::-webkit-scrollbar { display: none; }
 }
+
+/* Smooth jumps to headings, and a scrollbar that only shows while scrolling */
+html { scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+html.is-scrolling { scrollbar-color: var(--border) transparent; }
+html::-webkit-scrollbar { width: 8px; }
+html::-webkit-scrollbar-thumb { background: transparent; border-radius: 4px; }
+html.is-scrolling::-webkit-scrollbar-thumb { background: var(--border); }
+.note-main h2, .note-main h3 { scroll-margin-top: 24px; }
+.note-side { scrollbar-width: none; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
