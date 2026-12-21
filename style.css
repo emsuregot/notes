@@ -142,3 +142,26 @@ html.is-scrolling::-webkit-scrollbar-thumb { background: var(--border); }
 .note-main h2, .note-main h3 { scroll-margin-top: 24px; }
 .note-side { scrollbar-width: none; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* Personal-homepage feel, same as jeffnet.blog: mono labels with a rule, plain rows, accent links */
+:root { --accent: #526D50; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent: #8FA58B; } }
+:root[data-theme="dark"] { --accent: #8FA58B; }
+.folders { margin-top: 40px; }
+.folder { border-top: 0; margin: 0 0 26px; }
+.folder:last-child { border-bottom: 0; }
+.folder > summary { padding: 0 0 6px; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+.folder-name { color: var(--muted); font: 400 .78rem var(--font-mono); letter-spacing: .04em; text-transform: lowercase; }
+.folder-count { font: .72rem var(--font-mono); }
+.folder > summary:hover .folder-name { color: var(--text); }
+.folder li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.folder li:last-child { border-bottom: 0; }
+.folder li a { color: var(--accent); }
+.note-date { font: .72rem var(--font-mono); text-transform: lowercase; }
+.note-contents h2, .note-side .note-graph h2, .note-graph h2 { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); font: 400 .72rem var(--font-mono); letter-spacing: .04em; text-transform: lowercase; color: var(--muted); }
+.note-graph { border-top: 0; padding-top: 0; }
+.pg-canvas { border: 1px solid var(--border); border-radius: 2px; }
+.crumbs, .crumbs a { font-family: var(--font-mono); font-size: .78rem; text-transform: lowercase; }
+.foot { border-top: 0; font: .78rem var(--font-mono); }
+.foot a { text-transform: lowercase; }
+.folder li { align-items: baseline; }
