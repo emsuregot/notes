@@ -109,6 +109,7 @@ function inline(text) {
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
     .replace(/~~(.+?)~~/g, "<del>$1</del>")
+    .replace(/==(red|orange|yellow|green|cyan|blue|purple|pink|grey|gray):(.+?)==/g, function (x, color, text) { return '<mark class="hl-' + (color === "gray" ? "grey" : color) + '">' + text + "</mark>"; })
     .replace(/==(.+?)==/g, "<mark>$1</mark>");
 
   return out.replace(/\u0000(\d+)\u0000/g, function (m, i) { return saved[Number(i)]; });

@@ -66,7 +66,7 @@ img.web-button { display: inline-block; width: 88px; height: 31px; border-radius
 
 /* Writing: highlight, task lists, lists inside lists, links between notes */
 h4 { margin: 1.4em 0 0.4em; font-size: 1.0625rem; font-weight: 600; }
-mark { padding: 0 3px; border-radius: 3px; background: rgba(255, 213, 79, 0.45); color: inherit; }
+
 ul ul, ul ol, ol ul, ol ol { margin: 0.3em 0 0.3em; }
 li.task { list-style: none; margin-left: -1.3em; }
 li.task input { margin-right: 6px; vertical-align: -1px; }
@@ -165,3 +165,20 @@ html.is-scrolling::-webkit-scrollbar-thumb { background: var(--border); }
 .foot { border-top: 0; font: .78rem var(--font-mono); }
 .foot a { text-transform: lowercase; }
 .folder li { align-items: baseline; }
+
+/* Highlights: ==text== is yellow; ==red:text== and so on use the Obsidian colours. Soft tints that work on light and dark. */
+:root { --hl-amt: 26%; --hl-red: #e5484d; --hl-orange: #f76b15; --hl-yellow: #e9b100; --hl-green: #30a46c; --hl-cyan: #05a2c2; --hl-blue: #3e63dd; --hl-purple: #8e4ec6; --hl-pink: #e93d82; --hl-grey: #8b8d98; }
+:root[data-theme="dark"] { --hl-amt: 34%; --hl-red: #ff6369; --hl-orange: #ff9b4a; --hl-yellow: #ffd23f; --hl-green: #4cc38a; --hl-cyan: #3dd6f5; --hl-blue: #7d9bff; --hl-purple: #c28bf0; --hl-pink: #ff74b1; --hl-grey: #b0b4ba; }
+mark { --hl: var(--hl-yellow); padding: .02em .3em; border-radius: 4px; background: color-mix(in srgb, var(--hl) var(--hl-amt), transparent); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+mark.hl-red { --hl: var(--hl-red); } mark.hl-orange { --hl: var(--hl-orange); } mark.hl-yellow { --hl: var(--hl-yellow); } mark.hl-green { --hl: var(--hl-green); }
+mark.hl-cyan { --hl: var(--hl-cyan); } mark.hl-blue { --hl: var(--hl-blue); } mark.hl-purple { --hl: var(--hl-purple); } mark.hl-pink { --hl: var(--hl-pink); } mark.hl-grey { --hl: var(--hl-grey); }
+.hl-picker-unused { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; }
+.hl-picker-unused button { width: 18px; height: 18px; min-width: 0; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: color-mix(in srgb, var(--hl) 70%, transparent); cursor: pointer; }
+.hl-picker-unused button:hover { transform: scale(1.15); border-color: var(--text); }
+
+.hl-picker-unused{}
+/* grain card */
+:root { --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='1.4 0 0 0 -.2  1.4 0 0 0 -.2  1.4 0 0 0 -.2  0 0 0 0 .075'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); --card-tint: rgba(120,110,90,.035); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --hl-amt: 34%; --hl-red: #ff6369; --hl-orange: #ff9b4a; --hl-yellow: #ffd23f; --hl-green: #4cc38a; --hl-cyan: #3dd6f5; --hl-blue: #7d9bff; --hl-purple: #c28bf0; --hl-pink: #ff74b1; --hl-grey: #b0b4ba; --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='1.4 0 0 0 .1  1.4 0 0 0 .1  1.4 0 0 0 .1  0 0 0 0 .07'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); --card-tint: rgba(255,255,255,.015); } }
+:root[data-theme="dark"] { --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='1.4 0 0 0 .1  1.4 0 0 0 .1  1.4 0 0 0 .1  0 0 0 0 .07'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); --card-tint: rgba(255,255,255,.015); }
+@media (min-width: 900px) { main { margin-top: 28px; padding: 40px 44px 56px; max-width: 724px; border: 1px solid var(--border); background: var(--grain), var(--card-tint); background-size: 220px 220px, auto; } }
