@@ -455,3 +455,91 @@ document.addEventListener("click", function (event) {
     fallback();
   }
 });
+
+
+/* ==========================================================================
+   Picture viewer for pictures inside writing: click one to see it large.
+   Esc, the cross or a click outside closes it; the arrow keys step through a grid.
+   ========================================================================== */
+(function () {
+  let box = null;
+  let group = [];
+  let index = 0;
+
+  function build() {
+    if (box) { return box; }
+
+    document.body.insertAdjacentHTML("beforeend",
+      '<div class="imgview" id="imgview" role="dialog" aria-modal="true" aria-label="Picture" hidden>' +
+        '<button type="button" class="imgview-close" aria-label="Close">&times;</button>' +
+        '<button type="button" class="imgview-step prev" aria-label="Previous picture">&lsaquo;</button>' +
+        '<figure><img alt=""><figcaption></figcaption></figure>' +
+        '<button type="button" class="imgview-step next" aria-label="Next picture">&rsaquo;</button>' +
+      "</div>");
+    box = document.getElementById("imgview");
+
+    box.addEventListener("click", function (event) {
+      const t = event.target;
+
+      if (t === box || t.closest(".imgview-close")) { close(); }
+      else if (t.closest(".imgview-step.prev")) { step(-1); }
+      else if (t.closest(".imgview-step.next")) { step(1); }
+    });
+
+    return box;
+  }
+
+  function paint() {
+    const img = group[index];
+    const view = build();
+    const big = view.querySelector("img");
+
+    big.src = img.currentSrc || img.src;
+    big.alt = img.alt || "";
+    view.querySelector("figcaption").textContent = img.alt || "";
+    view.classList.toggle("single", group.length < 2);
+  }
+
+  function open(images, at) {
+    group = images;
+    index = at;
+    build().hidden = false;
+    document.body.classList.add("imgview-open");
+    paint();
+    box.querySelector(".imgview-close").focus();
+  }
+
+  function close() {
+    if (box) { box.hidden = true; }
+    document.body.classList.remove("imgview-open");
+  }
+
+  function step(by) {
+    if (group.length < 2) { return; }
+    index = (index + by + group.length) % group.length;
+    paint();
+  }
+
+  document.addEventListener("click", function (event) {
+    const img = event.target.closest && event.target.closest(".images img, .note img:not(.web-button), article img:not(.web-button)");
+
+    if (!img || img.classList.contains("web-button") || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) { return; }
+
+    event.preventDefault();
+
+    const holder = img.closest(".images");
+    const list = holder ? Array.prototype.slice.call(holder.querySelectorAll("img")) : [img];
+
+    open(list, Math.max(0, list.indexOf(img)));
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (!box || box.hidden) { return; }
+
+    if (event.key === "Escape") { event.stopPropagation(); close(); }
+    else if (event.key === "ArrowLeft") { step(-1); }
+    else if (event.key === "ArrowRight") { step(1); }
+  }, true);
+
+  window.addEventListener("hashchange", close);
+})();
