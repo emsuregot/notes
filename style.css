@@ -211,3 +211,6 @@ body.imgview-open { overflow: hidden; }
 .images.gallery img { width: 100%; height: auto; aspect-ratio: auto; object-fit: initial; }
 .images.gallery figcaption { margin-top: 6px; }
 @media (max-width: 600px) { .images.gallery, .images.gallery:has(> figure:nth-child(3):last-child) { column-count: 2; column-gap: 10px; } .images.gallery figure { margin-bottom: 10px; } }
+
+/* A note with no side column (no links, no headings) must not keep an empty second column */
+body:not(.has-side) .note-layout { display: block; }
