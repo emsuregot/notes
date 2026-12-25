@@ -200,3 +200,14 @@ mark.hl-cyan { --hl: var(--hl-cyan); } mark.hl-blue { --hl: var(--hl-blue); } ma
 .imgview-close:hover, .imgview-step:hover { border-color: var(--accent); color: var(--accent); }
 body.imgview-open { overflow: hidden; }
 @media (max-width: 700px) { .imgview { padding: 64px 12px 24px; } .imgview-step { top: auto; bottom: 14px; transform: none; } }
+
+.images.gallery:has(> figure:nth-child(3):last-child) { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 600px) { .images.gallery:has(> figure:nth-child(3):last-child) { grid-template-columns: 1fr 1fr; } }
+
+/* Pinterest-style gallery: pictures on consecutive lines flow into columns at their own proportions */
+.images.gallery { display: block; column-count: 3; column-gap: 14px; }
+.images.gallery:has(> figure:nth-child(2):last-child) { column-count: 2; }
+.images.gallery figure { break-inside: avoid; margin: 0 0 14px; }
+.images.gallery img { width: 100%; height: auto; aspect-ratio: auto; object-fit: initial; }
+.images.gallery figcaption { margin-top: 6px; }
+@media (max-width: 600px) { .images.gallery, .images.gallery:has(> figure:nth-child(3):last-child) { column-count: 2; column-gap: 10px; } .images.gallery figure { margin-bottom: 10px; } }
