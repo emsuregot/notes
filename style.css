@@ -1,8 +1,9 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Serif:wdth,wght@62.5..100,100..900&display=swap");
 :root { --bg: #F5F1EB; --text: #222; --muted: #6b6b68; --border: #dcd6cb; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #1b1b1a; --text: #e8e8e5; --muted: #9a9a95; --border: #2e2e2c; } }
 :root[data-theme="dark"] { --bg: #1b1b1a; --text: #e8e8e5; --muted: #9a9a95; --border: #2e2e2c; }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 1.125rem/1.7 "Source Serif 4", Georgia, serif; -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1.1rem/1.6 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -.05em; -webkit-font-smoothing: antialiased; }
 main { max-width: 640px; margin: 0 auto; padding: 56px 24px 96px; overflow-wrap: anywhere; }
 a { color: inherit; text-decoration-color: var(--border); text-underline-offset: 4px; text-decoration-thickness: 1px; }
 a:hover { text-decoration-color: currentColor; }
@@ -214,3 +215,7 @@ body.imgview-open { overflow: hidden; }
 
 /* A note with no side column (no links, no headings) must not keep an empty second column */
 body:not(.has-side) .note-layout { display: block; }
+
+/* Headings in Noto Serif Condensed; text in Inter (set on body above). --tracking: change one number to tune. */
+h1, h2, h3, .note-title { font-family: "Noto Serif", Georgia, serif; font-stretch: 75%; font-variation-settings: "wdth" 75; font-weight: 400; letter-spacing: -.01em; }
+.crumbs, .crumbs a, .folder-name, .note-date, .foot, .code-lang, .code-block pre, code { letter-spacing: 0; }
