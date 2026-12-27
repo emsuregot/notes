@@ -1,21 +1,21 @@
 /* Markdown shared by the note page and the editor preview.
-   It understands what the blog editor does: ## headings, > quotes, bullet and numbered lists,
-   **bold**, *italic*, ~~crossed out~~, `code`, fenced code blocks, [links](https://...) with an arrow,
-   pictures (one alone, or several in a row as a grid, with captions), YouTube links, tables, and ---. */
+  It understands what the blog editor does: ## headings, > quotes, bullet and numbered lists,
+  **bold**, *italic*, ~~crossed out~~, `code`, fenced code blocks, [links](https://...) with an arrow,
+  pictures (one alone, or several in a row as a grid, with captions), YouTube links, tables, and ---. */
 
 function esc(text) {
-  return String(text).replace(/[&<>"']/g, function (c) {
-    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-  });
+return String(text).replace(/[&<>"']/g, function (c) {
+return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+});
 }
 
 // Blocks addresses that could run code.
 function fixLink(url) {
-  url = String(url).trim();
+url = String(url).trim();
 
-  if (/^javascript:|^data:|^vbscript:/i.test(url.replace(/[\u0000- ]/g, ""))) { return "#"; }
+if (/^javascript:|^data:|^vbscript:/i.test(url.replace(/[\u0000- ]/g, ""))) { return "#"; }
 
-  return url;
+return url;
 }
 
 /* ---------- Links and pictures ---------- */
@@ -23,300 +23,218 @@ function fixLink(url) {
 // A link. One that leaves this site gets a north-east arrow and opens in a new tab.
 // One that stays on this site gets a right arrow.
 function linkHtml(label, url) {
-  var href = fixLink(url);
+var href = fixLink(url);
 
-  if (href === "#" || href.charAt(0) === "#") {
-    return '<a href="' + esc(href) + '">' + esc(label) + "</a>";
-  }
+if (href === "#" || href.charAt(0) === "#") {
+return '<a href="' + esc(href) + '">' + esc(label) + "</a>";
+}
 
-  var web = /^https?:\/\//i.test(href);
-  var outside = web && href.split("/")[2] !== location.host;
+var web = /^https?:\/\//i.test(href);
+var outside = web && href.split("/")[2] !== location.host;
 
-  return '<a href="' + esc(href) + '" class="' + (outside ? "link-out" : "link-in") + '"' +
-    (outside ? ' target="_blank" rel="noopener noreferrer"' : "") + ">" + esc(label) + "</a>";
+return '<a href="' + esc(href) + '" class="' + (outside ? "link-out" : "link-in") + '"' +
+(outside ? ' target="_blank" rel="noopener noreferrer"' : "") + ">" + esc(label) + "</a>";
 }
 
 function imageHtml(alt, url) {
-  // ![button: name](address) is a tiny 88x31 web button, shown at its real size.
-  if (/^button:/i.test(alt)) {
-    return '<img class="web-button" src="' + esc(fixLink(url)) + '" alt="' + esc(alt.replace(/^button:\s*/i, "")) + '" width="88" height="31" loading="lazy">';
-  }
+// ![button: name](address) is a tiny 88x31 web button, shown at its real size.
+if (/^button:/i.test(alt)) {
+return '<img class="web-button" src="' + esc(fixLink(url)) + '" alt="' + esc(alt.replace(/^button:\s*/i, "")) + '" width="88" height="31" loading="lazy">';
+}
 
-  return '<img src="' + esc(fixLink(url)) + '" alt="' + esc(alt) + '" loading="lazy">';
+return '<img src="' + esc(fixLink(url)) + '" alt="' + esc(alt) + '" loading="lazy">';
 }
 
 /* ---------- Links between notes ---------- */
 
-// Where the main blog lives, for [[post:address]] links and embeds.
-var BLOG_SITE = "https://jeffnet.blog/";
+// The editor sets window.noteResolver(target) so it can look notes up by link name or title.
+// It returns { id, title } or null. The public page has none: it takes the target as a link name,
+// and view.js fills in the title of each linked note afterwards.
+function wikiHtml(target, label) {
+// [[post:address|words]] is a link to a post on the blog.
+if (/^post:/i.test(target)) {
+var slug = target.slice(5).replace(/[^a-zA-Z0-9-]/g, "");
 
-function slugify(text) {
-  return String(text || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+return linkHtml(label || slug, "https://jeffnet.blog/posts/" + slug + ".html");
 }
 
-// [[Title#Heading|words]]: target, heading and words apart.
-function wikiParse(raw) {
-  var target = String(raw), label = "", heading = "", bar = target.indexOf("|");
+var found = typeof window.noteResolver === "function" ? window.noteResolver(target) : undefined;
 
-  if (bar !== -1) { label = target.slice(bar + 1).trim(); target = target.slice(0, bar); }
-
-  var hash = target.indexOf("#");
-
-  if (hash !== -1 && target.slice(hash + 1).trim()) { heading = target.slice(hash + 1).trim(); target = target.slice(0, hash); }
-
-  return { target: target.trim(), heading: heading, label: label };
+if (found === null) {
+return '<span class="wiki-missing" title="No note with this name">' + esc(label || target) + "</span>";
 }
 
-// The editor sets window.noteResolver(target) so it can look notes up by link name, title or alias. It returns { id, title } or null.
-// The public page has none: it takes the target as a link name, and view.js fills in the title of each linked note afterwards.
-function wikiHtml(raw) {
-  var part = wikiParse(raw);
+var id = found ? found.id : target.replace(/[^a-zA-Z0-9_-]/g, "");
+var words = label || (found ? found.title : "");
 
-  // [[#Heading]]: a jump inside this note.
-  if (!part.target && part.heading) {
-    return '<a class="wikilink wiki-jump" href="#' + esc(slugify(part.heading)) + '" data-jump="' + esc(slugify(part.heading)) + '">' + esc(part.label || part.heading) + "</a>";
-  }
-
-  // [[post:address]]: a post on the main blog.
-  if (/^post:/i.test(part.target)) {
-    var slug = part.target.slice(5).replace(/[^a-zA-Z0-9-]/g, "");
-
-    return '<a class="wikilink link-out" href="' + esc(BLOG_SITE + "posts/" + slug + ".html" + (part.heading ? "#" + slugify(part.heading) : "")) + '" target="_blank" rel="noopener noreferrer"' +
-      (part.label ? "" : ' data-lazy-post="' + esc(slug) + '"') + ">" + esc(part.label || slug) + "</a>";
-  }
-
-  var found = typeof window.noteResolver === "function" ? window.noteResolver(part.target) : undefined;
-
-  if (found === null) {
-    return '<span class="wiki-missing" title="No note with this name">' + esc(part.label || part.target) + "</span>";
-  }
-
-  var id = found ? found.id : part.target.replace(/[^a-zA-Z0-9_-]/g, "");
-  var words = part.label || (found ? found.title + (part.heading ? " \u203a " + part.heading : "") : "");
-  var href = part.heading ? "/" + id + "#" + slugify(part.heading) : "/#" + id;
-
-  return '<a class="wikilink link-in" href="' + esc(href) + '" data-note="' + esc(id) + '"' + (part.heading ? ' data-heading="' + esc(part.heading) + '"' : "") + (words ? "" : ' data-lazy="1"') + ">" + esc(words || id) + "</a>";
-}
-
-// A heading's address on the page. Two headings with the same words get -2, -3 ...
-var mdIds = { used: {}, prefix: "" };
-
-function headingId(markup) {
-  var base = slugify(String(markup).replace(/\[\[(?:[^\]|]+\|)?([^\]]+)\]\]/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`~=]/g, "")) || "section";
-  var id = base, n = 2;
-
-  while (mdIds.used[id]) { id = base + "-" + n; n += 1; }
-
-  mdIds.used[id] = true;
-
-  return mdIds.prefix + id;
-}
-
-// The part of a text under one heading, up to the next heading of the same or a higher level.
-function markdownSection(body, heading) {
-  var lines = String(body || "").replace(/\r\n?/g, "\n").split("\n"), wanted = slugify(heading), start = -1, level = 0, fenced = false;
-
-  for (var i = 0; i < lines.length; i++) {
-    if (/^\s*(```|~~~)/.test(lines[i])) { fenced = !fenced; continue; }
-    if (fenced) { continue; }
-
-    var m = lines[i].match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
-
-    if (!m) { continue; }
-
-    if (start === -1 && slugify(m[2].replace(/[*_`~=]|\[|\]|\([^)]*\)/g, "")) === wanted) { start = i + 1; level = m[1].length; continue; }
-    if (start !== -1 && m[1].length <= level) { return lines.slice(start, i).join("\n").trim(); }
-  }
-
-  return start === -1 ? null : lines.slice(start).join("\n").trim();
-}
-
-// ![[Note]] or ![[Note#Heading]] on a line of its own: the other article is drawn here by view.js (it has to be fetched).
-function embedHtml(raw) {
-  var part = wikiParse(raw), post = /^post:/i.test(part.target);
-
-  if (!part.target) { return ""; }
-
-  var id = post ? part.target.slice(5).replace(/[^a-zA-Z0-9-]/g, "") : part.target;
-  var found = typeof window.noteResolver === "function" && !post ? window.noteResolver(part.target) : undefined;
-
-  if (found === null) { return '<div class="embed embed-missing"><span class="wiki-missing">' + esc(part.target) + "</span></div>"; }
-
-  if (found) { id = found.id; }
-
-  id = id.replace(/[^a-zA-Z0-9_-]/g, "");
-
-  var key = (post ? "post:" : "note:") + id;
-  var url = post ? BLOG_SITE + "posts/" + id + ".html" : "/" + id;
-
-  return '<div class="embed embed-pending" data-embed="' + esc(key) + '" data-heading="' + esc(part.heading) + '"><div class="embed-head"><a href="' + esc(url + (part.heading ? "#" + slugify(part.heading) : "")) + '">' +
-    esc((found ? found.title : id) + (part.heading ? " \u203a " + part.heading : "")) + "</a></div></div>";
+return '<a class="wikilink link-in" href="/#' + esc(id) + '" data-note="' + esc(id) + '"' + (words ? "" : ' data-lazy="1"') + ">" + esc(words || id) + "</a>";
 }
 
 // Links, pictures, bold, italic, code and bare web addresses inside a line.
 function inline(text) {
-  var saved = [];
+var saved = [];
 
-  function keep(html) { saved.push(html); return "\u0000" + (saved.length - 1) + "\u0000"; }
+function keep(html) { saved.push(html); return "\u0000" + (saved.length - 1) + "\u0000"; }
 
-  var out = String(text).replace(/`([^`]+)`/g, function (m, code) { return keep("<code>" + esc(code) + "</code>"); });
+var out = String(text).replace(/`([^`]+)`/g, function (m, code) { return keep("<code>" + esc(code) + "</code>"); });
 
-  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, function (m, alt, url) {
-    return keep(imageHtml(alt, url));
-  });
+out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, function (m, alt, url) {
+return keep(imageHtml(alt, url));
+});
 
-  // [[note]] or [[note|words]]: a link to another note, like in Obsidian.
-  out = out.replace(/!?\[\[((?:(?!\[\[)[^\]\n])+)\]\]/g, function (m, inner) {
-    return keep(wikiHtml(inner));
-  });
+// [[note]] or [[note|words]]: a link to another note, like in Obsidian.
+out = out.replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g, function (m, target, label) {
+return keep(wikiHtml(target.trim(), (label || "").trim()));
+});
 
-  out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, label, url) {
-    // A picture inside a link, like [![button: x](pic)](site).
-    var picture = label.match(/^\u0000(\d+)\u0000$/);
+out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, label, url) {
+// A picture inside a link, like [![button: x](pic)](site).
+var picture = label.match(/^\u0000(\d+)\u0000$/);
 
-    if (picture) {
-      var href = fixLink(url);
-      var web = /^https?:\/\//i.test(href);
+if (picture) {
+var href = fixLink(url);
+var web = /^https?:\/\//i.test(href);
 
-      return keep('<a href="' + esc(href) + '"' + (web ? ' target="_blank" rel="noopener noreferrer"' : "") + ">" + saved[Number(picture[1])] + "</a>");
-    }
+return keep('<a href="' + esc(href) + '"' + (web ? ' target="_blank" rel="noopener noreferrer"' : "") + ">" + saved[Number(picture[1])] + "</a>");
+}
 
-    return keep(linkHtml(label, url));
-  });
+return keep(linkHtml(label, url));
+});
 
-  out = out.replace(/https?:\/\/[^\s<\u0000]*[^\s<.,;:!?)\u0000]/g, function (url) {
-    return keep(linkHtml(url, url));
-  });
+out = out.replace(/https?:\/\/[^\s<\u0000]*[^\s<.,;:!?)\u0000]/g, function (url) {
+return keep(linkHtml(url, url));
+});
 
-  out = esc(out)
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/\*(.+?)\*/g, "<em>$1</em>")
-    .replace(/~~(.+?)~~/g, "<del>$1</del>")
-    .replace(/==(.+?)==/g, "<mark>$1</mark>");
+out = esc(out)
+.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+.replace(/\*(.+?)\*/g, "<em>$1</em>")
+.replace(/~~(.+?)~~/g, "<del>$1</del>")
+.replace(/==(red|orange|yellow|green|cyan|blue|purple|pink|grey|gray):(.+?)==/g, function (x, color, text) { return '<mark class="hl-' + (color === "gray" ? "grey" : color) + '">' + text + "</mark>"; })
+.replace(/==(.+?)==/g, "<mark>$1</mark>");
 
-  return out.replace(/\u0000(\d+)\u0000/g, function (m, i) { return saved[Number(i)]; });
+return out.replace(/\u0000(\d+)\u0000/g, function (m, i) { return saved[Number(i)]; });
 }
 
 /* ---------- YouTube ---------- */
 
 function youtubeId(url) {
-  var match = String(url).trim().match(
-    /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#\s]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/i
-  );
+var match = String(url).trim().match(
+/^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#\s]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/i
+);
 
-  return match ? match[1] : "";
+return match ? match[1] : "";
 }
 
 // A start time in the link, such as ?t=90, &t=1m30s or &start=90, as seconds.
 function youtubeStart(url) {
-  var match = String(url).match(/[?&#](?:t|start)=([0-9hms]+)/i);
+var match = String(url).match(/[?&#](?:t|start)=([0-9hms]+)/i);
 
-  if (!match) { return 0; }
+if (!match) { return 0; }
 
-  var text = match[1].toLowerCase();
+var text = match[1].toLowerCase();
 
-  if (/^\d+$/.test(text)) { return Number(text); }
+if (/^\d+$/.test(text)) { return Number(text); }
 
-  var parts = text.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
+var parts = text.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
 
-  return parts ? Number(parts[1] || 0) * 3600 + Number(parts[2] || 0) * 60 + Number(parts[3] || 0) : 0;
+return parts ? Number(parts[1] || 0) * 3600 + Number(parts[2] || 0) * 60 + Number(parts[3] || 0) : 0;
 }
 
 // While writing, a video is shown as a plain box, so the preview doesn't reload it on every key.
 var mdLite = false;
 
 function videoHtml(url, caption) {
-  var label = caption || "YouTube video";
+var label = caption || "YouTube video";
 
-  if (mdLite) {
-    return '<figure class="video"><div class="video-frame video-stub">YouTube video: ' + esc(url) + "</div>" +
-      (caption ? "<figcaption>" + esc(caption) + "</figcaption>" : "") + "</figure>";
-  }
+if (mdLite) {
+return '<figure class="video"><div class="video-frame video-stub">YouTube video: ' + esc(url) + "</div>" +
+(caption ? "<figcaption>" + esc(caption) + "</figcaption>" : "") + "</figure>";
+}
 
-  var start = youtubeStart(url);
-  var source = "https://www.youtube-nocookie.com/embed/" + youtubeId(url) + "?rel=0" + (start ? "&start=" + start : "");
+var start = youtubeStart(url);
+var source = "https://www.youtube-nocookie.com/embed/" + youtubeId(url) + "?rel=0" + (start ? "&start=" + start : "");
 
-  return '<figure class="video"><div class="video-frame">' +
-    '<iframe src="' + esc(source) + '" title="' + esc(label) + '" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" ' +
-    'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>' +
-    "</div>" + (caption ? "<figcaption>" + esc(caption) + "</figcaption>" : "") + "</figure>";
+return '<figure class="video"><div class="video-frame">' +
+'<iframe src="' + esc(source) + '" title="' + esc(label) + '" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" ' +
+'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>' +
+"</div>" + (caption ? "<figcaption>" + esc(caption) + "</figcaption>" : "") + "</figure>";
 }
 
 function parseVideoLine(line) {
-  var captioned = line.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+var captioned = line.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
 
-  if (captioned && youtubeId(captioned[2])) { return { caption: captioned[1], url: captioned[2] }; }
+if (captioned && youtubeId(captioned[2])) { return { caption: captioned[1], url: captioned[2] }; }
 
-  return /^https?:\/\/\S+$/.test(line) && youtubeId(line) ? { caption: "", url: line } : null;
+return /^https?:\/\/\S+$/.test(line) && youtubeId(line) ? { caption: "", url: line } : null;
 }
 
 /* ---------- Pictures on their own lines ---------- */
 
 function isImageLine(line) {
-  return /^!\[[^\]]*\]\([^)\s]+\)$/.test(line) || /^https?:\/\/\S+\.(jpe?g|png|gif|webp|avif|svg)(\?\S*)?$/i.test(line);
+return /^!\[[^\]]*\]\([^)\s]+\)$/.test(line) || /^https?:\/\/\S+\.(jpe?g|png|gif|webp|avif|svg)(\?\S*)?$/i.test(line);
 }
 
 function parseImageLine(line) {
-  var match = line.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+var match = line.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
 
-  return match ? { alt: match[1], url: match[2] } : { alt: "", url: line };
+return match ? { alt: match[1], url: match[2] } : { alt: "", url: line };
 }
 
 // One picture is shown full width. Several in a row become a grid.
 function renderImages(lines) {
-  var figures = lines.map(function (line) {
-    var image = parseImageLine(line);
+var figures = lines.map(function (line) {
+var image = parseImageLine(line);
 
-    return "<figure>" +
-      '<a href="' + esc(fixLink(image.url)) + '" target="_blank" rel="noopener noreferrer">' + imageHtml(image.alt, image.url) + "</a>" +
-      (image.alt ? "<figcaption>" + esc(image.alt) + "</figcaption>" : "") +
-    "</figure>";
-  });
+return "<figure>" +
+'<a href="' + esc(fixLink(image.url)) + '" target="_blank" rel="noopener noreferrer">' + imageHtml(image.alt, image.url) + "</a>" +
+(image.alt ? "<figcaption>" + esc(image.alt) + "</figcaption>" : "") +
+"</figure>";
+});
 
-  return '<div class="images ' + (figures.length > 1 ? "gallery" : "single") + '">' + figures.join("") + "</div>";
+return '<div class="images ' + (figures.length > 1 ? "gallery" : "single") + '">' + figures.join("") + "</div>";
 }
 
 /* ---------- Tables and code ---------- */
 
 function tableCells(line) {
-  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map(function (cell) {
-    return cell.replace(/\\\|/g, "|").trim();
-  });
+return line.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map(function (cell) {
+return cell.replace(/\\\|/g, "|").trim();
+});
 }
 
 function isTableDivider(line) {
-  return /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/.test(line) && line.indexOf("|") !== -1;
+return /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/.test(line) && line.indexOf("|") !== -1;
 }
 
 function renderTable(lines) {
-  var head = tableCells(lines[0]);
+var head = tableCells(lines[0]);
 
-  var aligns = tableCells(lines[1]).map(function (cell) {
-    if (/^:-+:$/.test(cell)) { return "center"; }
-    if (/-:$/.test(cell)) { return "right"; }
-    return "";
-  });
+var aligns = tableCells(lines[1]).map(function (cell) {
+if (/^:-+:$/.test(cell)) { return "center"; }
+if (/-:$/.test(cell)) { return "right"; }
+return "";
+});
 
-  function cell(tag, text, index) {
-    return "<" + tag + (aligns[index] ? ' style="text-align:' + aligns[index] + '"' : "") + ">" + inline(text || "") + "</" + tag + ">";
-  }
+function cell(tag, text, index) {
+return "<" + tag + (aligns[index] ? ' style="text-align:' + aligns[index] + '"' : "") + ">" + inline(text || "") + "</" + tag + ">";
+}
 
-  var rows = lines.slice(2).map(function (line) {
-    var cells = tableCells(line);
+var rows = lines.slice(2).map(function (line) {
+var cells = tableCells(line);
 
-    return "<tr>" + head.map(function (name, index) { return cell("td", cells[index], index); }).join("") + "</tr>";
-  });
+return "<tr>" + head.map(function (name, index) { return cell("td", cells[index], index); }).join("") + "</tr>";
+});
 
-  return '<div class="table-wrap"><table><thead><tr>' +
-    head.map(function (name, index) { return cell("th", name, index); }).join("") +
-    "</tr></thead><tbody>" + rows.join("") + "</tbody></table></div>";
+return '<div class="table-wrap"><table><thead><tr>' +
+head.map(function (name, index) { return cell("th", name, index); }).join("") +
+"</tr></thead><tbody>" + rows.join("") + "</tbody></table></div>";
 }
 
 function codeBlockHtml(language, code) {
-  return '<div class="code-block">' +
-    (language ? '<span class="code-lang">' + esc(language) + "</span>" : "") +
-    '<button type="button" class="code-copy" aria-label="Copy the code">Copy</button>' +
-    "<pre><code>" + esc(code) + "</code></pre></div>";
+return '<div class="code-block">' +
+(language ? '<span class="code-lang">' + esc(language) + "</span>" : "") +
+'<button type="button" class="code-copy" aria-label="Copy the code">Copy</button>' +
+"<pre><code>" + esc(code) + "</code></pre></div>";
 }
 
 /* ---------- Lists, quotes and the rest, read line by line ---------- */
@@ -325,220 +243,303 @@ var LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 
 // A list. Lines indented further than their parent become a list inside it.
 function listHtml(lines, start, end) {
-  var first = lines[start].match(LIST_ITEM), indent = first[1].length, ordered = /\d/.test(first[2]);
-  var out = ordered ? "<ol>" : "<ul>", i = start;
+var first = lines[start].match(LIST_ITEM), indent = first[1].length, ordered = /\d/.test(first[2]);
+var out = ordered ? "<ol>" : "<ul>", i = start;
 
-  while (i < end) {
-    var m = lines[i].match(LIST_ITEM);
+while (i < end) {
+var m = lines[i].match(LIST_ITEM);
 
-    if (!m || m[1].length !== indent) { break; }
+if (!m || m[1].length !== indent) { break; }
 
-    var j = i + 1;
+var j = i + 1;
 
-    while (j < end) {
-      var n = lines[j].match(LIST_ITEM);
+while (j < end) {
+var n = lines[j].match(LIST_ITEM);
 
-      if (n && n[1].length > indent) { j++; } else { break; }
-    }
+if (n && n[1].length > indent) { j++; } else { break; }
+}
 
-    var inner = j > i + 1 ? listHtml(lines, i + 1, j) : "";
-    var task = m[3].match(/^\[( |x|X)\]\s+(.*)$/);
+var inner = j > i + 1 ? listHtml(lines, i + 1, j) : "";
+var task = m[3].match(/^\[( |x|X)\]\s+(.*)$/);
 
-    if (task) {
-      var done = task[1] !== " ";
+if (task) {
+var done = task[1] !== " ";
 
-      out += '<li class="task' + (done ? " done" : "") + '"><input type="checkbox" disabled' + (done ? " checked" : "") + "> " + inline(task[2]) + inner + "</li>";
-    } else {
-      out += "<li>" + inline(m[3]) + inner + "</li>";
-    }
+out += '<li class="task' + (done ? " done" : "") + '"><input type="checkbox" disabled' + (done ? " checked" : "") + "> " + inline(task[2]) + inner + "</li>";
+} else {
+out += "<li>" + inline(m[3]) + inner + "</li>";
+}
 
-    i = j;
-  }
+i = j;
+}
 
-  return out + (ordered ? "</ol>" : "</ul>");
+return out + (ordered ? "</ol>" : "</ul>");
 }
 
 function blockMarkdown(source) {
-  var lines = String(source).split("\n"), out = [], i = 0;
+var lines = String(source).split("\n"), out = [], i = 0;
 
-  function blank(l) { return !l.trim(); }
-  function special(l) {
-    var t = l.trim();
+function blank(l) { return !l.trim(); }
+function special(l) {
+var t = l.trim();
 
-    return /^\s*```/.test(l) || /^#{1,4}\s/.test(t) || /^\s*>/.test(l) || /^(-{3,}|\*{3,})$/.test(t) || LIST_ITEM.test(l) || isImageLine(t) || parseVideoLine(t) || /^!\[\[[^\]\n]+\]\]$/.test(t);
-  }
+return /^\s*```/.test(l) || /^#{1,4}\s/.test(t) || /^\s*>/.test(l) || /^(-{3,}|\*{3,})$/.test(t) || LIST_ITEM.test(l) || isImageLine(t) || parseVideoLine(t);
+}
 
-  while (i < lines.length) {
-    var line = lines[i], t = line.trim();
+while (i < lines.length) {
+var line = lines[i], t = line.trim();
 
-    if (blank(line)) { i++; continue; }
+if (blank(line)) { i++; continue; }
 
-    var fence = line.match(/^(\s*)```\s*([\w+#.-]*)\s*$/);
+var fence = line.match(/^(\s*)```\s*([\w+#.-]*)\s*$/);
 
-    if (fence) {
-      var code = [];
+if (fence) {
+var code = [];
 
-      i++;
-      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
-        code.push(fence[1] && lines[i].indexOf(fence[1]) === 0 ? lines[i].slice(fence[1].length) : lines[i]);
-        i++;
-      }
-      i++;
-      out.push(codeBlockHtml(fence[2], code.join("\n")));
-      continue;
-    }
+i++;
+while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
+code.push(fence[1] && lines[i].indexOf(fence[1]) === 0 ? lines[i].slice(fence[1].length) : lines[i]);
+i++;
+}
+i++;
+out.push(codeBlockHtml(fence[2], code.join("\n")));
+continue;
+}
 
-    var h = t.match(/^(#{1,4})\s+(.+)$/);
+var h = t.match(/^(#{1,4})\s+(.+)$/);
 
-    if (h) {
-      var level = Math.max(2, h[1].length);
+if (h) {
+var level = Math.max(2, h[1].length);
 
-      out.push("<h" + level + ' id="' + esc(headingId(h[2])) + '">' + inline(h[2]) + "</h" + level + ">");
-      i++;
-      continue;
-    }
+out.push("<h" + level + ">" + inline(h[2]) + "</h" + level + ">");
+i++;
+continue;
+}
 
-    var embedLine = t.match(/^!\[\[((?:(?!\[\[)[^\]\n])+)\]\]$/);
+if (/^(-{3,}|\*{3,})$/.test(t)) { out.push("<hr>"); i++; continue; }
 
-    if (embedLine) { out.push(embedHtml(embedLine[1])); i++; continue; }
+if (/^\s*>/.test(line)) {
+var quote = [];
 
-    if (/^(-{3,}|\*{3,})$/.test(t)) { out.push("<hr>"); i++; continue; }
+while (i < lines.length && /^\s*>/.test(lines[i])) { quote.push(lines[i].replace(/^\s*>\s?/, "")); i++; }
+out.push("<blockquote>" + blockMarkdown(quote.join("\n")) + "</blockquote>");
+continue;
+}
 
-    if (/^\s*>/.test(line)) {
-      var quote = [];
+if (LIST_ITEM.test(line)) {
+var from = i;
 
-      while (i < lines.length && /^\s*>/.test(lines[i])) { quote.push(lines[i].replace(/^\s*>\s?/, "")); i++; }
-      out.push("<blockquote>" + blockMarkdown(quote.join("\n")) + "</blockquote>");
-      continue;
-    }
+while (i < lines.length && LIST_ITEM.test(lines[i])) { i++; }
+out.push(listHtml(lines, from, i));
+continue;
+}
 
-    if (LIST_ITEM.test(line)) {
-      var from = i;
+if (parseVideoLine(t)) {
+while (i < lines.length && parseVideoLine(lines[i].trim())) {
+var v = parseVideoLine(lines[i].trim());
 
-      while (i < lines.length && LIST_ITEM.test(lines[i])) { i++; }
-      out.push(listHtml(lines, from, i));
-      continue;
-    }
+out.push(videoHtml(v.url, v.caption));
+i++;
+}
+continue;
+}
 
-    if (parseVideoLine(t)) {
-      while (i < lines.length && parseVideoLine(lines[i].trim())) {
-        var v = parseVideoLine(lines[i].trim());
+if (isImageLine(t)) {
+var pictures = [];
 
-        out.push(videoHtml(v.url, v.caption));
-        i++;
-      }
-      continue;
-    }
+while (i < lines.length && isImageLine(lines[i].trim()) && !parseVideoLine(lines[i].trim())) { pictures.push(lines[i].trim()); i++; }
+out.push(renderImages(pictures));
+continue;
+}
 
-    if (isImageLine(t)) {
-      var pictures = [];
+if (t.indexOf("|") !== -1 && i + 1 < lines.length && isTableDivider(lines[i + 1].trim())) {
+var rows = [t, lines[i + 1].trim()];
 
-      while (i < lines.length && isImageLine(lines[i].trim()) && !parseVideoLine(lines[i].trim())) { pictures.push(lines[i].trim()); i++; }
-      out.push(renderImages(pictures));
-      continue;
-    }
+i += 2;
+while (i < lines.length && lines[i].trim() && lines[i].indexOf("|") !== -1) { rows.push(lines[i].trim()); i++; }
+out.push(renderTable(rows));
+continue;
+}
 
-    if (t.indexOf("|") !== -1 && i + 1 < lines.length && isTableDivider(lines[i + 1].trim())) {
-      var rows = [t, lines[i + 1].trim()];
+var paragraph = [];
 
-      i += 2;
-      while (i < lines.length && lines[i].trim() && lines[i].indexOf("|") !== -1) { rows.push(lines[i].trim()); i++; }
-      out.push(renderTable(rows));
-      continue;
-    }
+while (i < lines.length && !blank(lines[i]) && (paragraph.length === 0 || !special(lines[i]))) { paragraph.push(lines[i].trim()); i++; }
+out.push("<p>" + paragraph.map(inline).join("<br>") + "</p>");
+}
 
-    var paragraph = [];
-
-    while (i < lines.length && !blank(lines[i]) && (paragraph.length === 0 || !special(lines[i]))) { paragraph.push(lines[i].trim()); i++; }
-    out.push("<p>" + paragraph.map(inline).join("<br>") + "</p>");
-  }
-
-  return out.join("\n");
+return out.join("\n");
 }
 
 // The text of a note, as HTML. Set lite to true while writing (see mdLite).
-function markdown(source, lite, options) {
-  mdLite = Boolean(lite);
-  mdIds = { used: {}, prefix: options && options.prefix ? options.prefix : "" };
+function markdown(source, lite) {
+mdLite = Boolean(lite);
 
-  return blockMarkdown(String(source || "").replace(/\r\n?/g, "\n"));
+return blockMarkdown(String(source || "").replace(/\r\n?/g, "\n"));
 }
 
 /* ---------- A whole note ---------- */
 
 // A note file: a few "name: value" lines between --- lines, then the text.
 function parseNote(text) {
-  var meta = {};
-  var body = String(text).replace(/\r\n?/g, "\n");
-  var m = body.match(/^---\n([\s\S]*?)\n---\n?/);
+var meta = {};
+var body = String(text).replace(/\r\n?/g, "\n");
+var m = body.match(/^---\n([\s\S]*?)\n---\n?/);
 
-  if (m) {
-    m[1].split("\n").forEach(function (line) {
-      var kv = line.match(/^(\w+):\s*(.*)$/);
+if (m) {
+m[1].split("\n").forEach(function (line) {
+var kv = line.match(/^(\w+):\s*(.*)$/);
 
-      if (kv) { meta[kv[1]] = kv[2].replace(/^"(.*)"$/, "$1"); }
-    });
-    body = body.slice(m[0].length);
-  }
+if (kv) { meta[kv[1]] = kv[2].replace(/^"(.*)"$/, "$1"); }
+});
+body = body.slice(m[0].length);
+}
 
-  return { meta: meta, body: body };
+return { meta: meta, body: body };
 }
 
 function noteStamp(date, time) {
-  var d = new Date(date + "T00:00:00");
+var d = new Date(date + "T00:00:00");
 
-  if (!date || isNaN(d.getTime())) { return ""; }
+if (!date || isNaN(d.getTime())) { return ""; }
 
-  var text = d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+var text = d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-  if (/^\d{1,2}:\d{2}$/.test(time || "")) {
-    var t = new Date(date + "T" + time.padStart(5, "0") + ":00");
+if (/^\d{1,2}:\d{2}$/.test(time || "")) {
+var t = new Date(date + "T" + time.padStart(5, "0") + ":00");
 
-    if (!isNaN(t.getTime())) { text += ", " + t.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }); }
-  }
+if (!isNaN(t.getTime())) { text += ", " + t.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }); }
+}
 
-  return text;
+return text;
 }
 
 function noteHtml(note, lite) {
-  return "<h1>" + esc(note.title || "Untitled") + "</h1>" +
-    '<p class="meta">' + esc(noteStamp(note.date, note.time)) + "</p>" +
-    markdown(note.body, lite);
+return "<h1>" + esc(note.title || "Untitled") + "</h1>" +
+'<p class="meta">' + esc(noteStamp(note.date, note.time)) + "</p>" +
+markdown(note.body, lite);
 }
 
 // The Copy button on code blocks.
 document.addEventListener("click", function (event) {
-  var button = event.target.closest ? event.target.closest(".code-copy") : null;
+var button = event.target.closest ? event.target.closest(".code-copy") : null;
 
-  if (!button) { return; }
+if (!button) { return; }
 
-  var code = button.parentElement.querySelector("code");
+var code = button.parentElement.querySelector("code");
 
-  if (!code) { return; }
+if (!code) { return; }
 
-  function done() {
-    button.textContent = "Copied";
-    setTimeout(function () { button.textContent = "Copy"; }, 1500);
-  }
+function done() {
+button.textContent = "Copied";
+setTimeout(function () { button.textContent = "Copy"; }, 1500);
+}
 
-  // If the browser won't copy straight away, a hidden text box does the job.
-  function fallback() {
-    var area = document.createElement("textarea");
+// If the browser won't copy straight away, a hidden text box does the job.
+function fallback() {
+var area = document.createElement("textarea");
 
-    area.value = code.textContent;
-    area.setAttribute("readonly", "");
-    area.style.cssText = "position:fixed;top:0;left:0;opacity:0;";
-    document.body.appendChild(area);
-    area.select();
+area.value = code.textContent;
+area.setAttribute("readonly", "");
+area.style.cssText = "position:fixed;top:0;left:0;opacity:0;";
+document.body.appendChild(area);
+area.select();
 
-    try { if (document.execCommand("copy")) { done(); } } catch (error) { /* nothing more to try */ }
+try { if (document.execCommand("copy")) { done(); } } catch (error) { /* nothing more to try */ }
 
-    area.remove();
-  }
+area.remove();
+}
 
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(code.textContent).then(done, fallback);
-  } else {
-    fallback();
-  }
+if (navigator.clipboard) {
+navigator.clipboard.writeText(code.textContent).then(done, fallback);
+} else {
+fallback();
+}
 });
+
+
+/* ==========================================================================
+   Picture viewer for pictures inside writing: click one to see it large.
+   Esc, the cross or a click outside closes it; the arrow keys step through a grid.
+   ========================================================================== */
+(function () {
+  let box = null;
+  let group = [];
+  let index = 0;
+
+  function build() {
+    if (box) { return box; }
+
+    document.body.insertAdjacentHTML("beforeend",
+      '<div class="imgview" id="imgview" role="dialog" aria-modal="true" aria-label="Picture" hidden>' +
+        '<button type="button" class="imgview-close" aria-label="Close">&times;</button>' +
+        '<button type="button" class="imgview-step prev" aria-label="Previous picture">&lsaquo;</button>' +
+        '<figure><img alt=""><figcaption></figcaption></figure>' +
+        '<button type="button" class="imgview-step next" aria-label="Next picture">&rsaquo;</button>' +
+      "</div>");
+    box = document.getElementById("imgview");
+
+    box.addEventListener("click", function (event) {
+      const t = event.target;
+
+      if (t === box || t.closest(".imgview-close")) { close(); }
+      else if (t.closest(".imgview-step.prev")) { step(-1); }
+      else if (t.closest(".imgview-step.next")) { step(1); }
+    });
+
+    return box;
+  }
+
+  function paint() {
+    const img = group[index];
+    const view = build();
+    const big = view.querySelector("img");
+
+    big.src = img.currentSrc || img.src;
+    big.alt = img.alt || "";
+    view.querySelector("figcaption").textContent = img.alt || "";
+    view.classList.toggle("single", group.length < 2);
+  }
+
+  function open(images, at) {
+    group = images;
+    index = at;
+    build().hidden = false;
+    document.body.classList.add("imgview-open");
+    paint();
+    box.querySelector(".imgview-close").focus();
+  }
+
+  function close() {
+    if (box) { box.hidden = true; }
+    document.body.classList.remove("imgview-open");
+  }
+
+  function step(by) {
+    if (group.length < 2) { return; }
+    index = (index + by + group.length) % group.length;
+    paint();
+  }
+
+  document.addEventListener("click", function (event) {
+    const img = event.target.closest && event.target.closest(".images img, .note img:not(.web-button), article img:not(.web-button)");
+
+    if (!img || img.classList.contains("web-button") || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) { return; }
+
+    event.preventDefault();
+
+    const holder = img.closest(".images");
+    const list = holder ? Array.prototype.slice.call(holder.querySelectorAll("img")) : [img];
+
+    open(list, Math.max(0, list.indexOf(img)));
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (!box || box.hidden) { return; }
+
+    if (event.key === "Escape") { event.stopPropagation(); close(); }
+    else if (event.key === "ArrowLeft") { step(-1); }
+    else if (event.key === "ArrowRight") { step(1); }
+  }, true);
+
+  window.addEventListener("hashchange", close);
+})();
