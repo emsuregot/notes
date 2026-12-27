@@ -47,27 +47,110 @@ function imageHtml(alt, url) {
 
 /* ---------- Links between notes ---------- */
 
-// The editor sets window.noteResolver(target) so it can look notes up by link name or title.
-// It returns { id, title } or null. The public page has none: it takes the target as a link name,
-// and view.js fills in the title of each linked note afterwards.
-function wikiHtml(target, label) {
-  // [[post:address|words]] is a link to a post on the blog.
-  if (/^post:/i.test(target)) {
-    var slug = target.slice(5).replace(/[^a-zA-Z0-9-]/g, "");
+// Where the main blog lives, for [[post:address]] links and embeds.
+var BLOG_SITE = "https://jeffnet.blog/";
 
-    return linkHtml(label || slug, "https://jeffnet.blog/posts/" + slug + ".html");
+function slugify(text) {
+  return String(text || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+// [[Title#Heading|words]]: target, heading and words apart.
+function wikiParse(raw) {
+  var target = String(raw), label = "", heading = "", bar = target.indexOf("|");
+
+  if (bar !== -1) { label = target.slice(bar + 1).trim(); target = target.slice(0, bar); }
+
+  var hash = target.indexOf("#");
+
+  if (hash !== -1 && target.slice(hash + 1).trim()) { heading = target.slice(hash + 1).trim(); target = target.slice(0, hash); }
+
+  return { target: target.trim(), heading: heading, label: label };
+}
+
+// The editor sets window.noteResolver(target) so it can look notes up by link name, title or alias. It returns { id, title } or null.
+// The public page has none: it takes the target as a link name, and view.js fills in the title of each linked note afterwards.
+function wikiHtml(raw) {
+  var part = wikiParse(raw);
+
+  // [[#Heading]]: a jump inside this note.
+  if (!part.target && part.heading) {
+    return '<a class="wikilink wiki-jump" href="#' + esc(slugify(part.heading)) + '" data-jump="' + esc(slugify(part.heading)) + '">' + esc(part.label || part.heading) + "</a>";
   }
 
-  var found = typeof window.noteResolver === "function" ? window.noteResolver(target) : undefined;
+  // [[post:address]]: a post on the main blog.
+  if (/^post:/i.test(part.target)) {
+    var slug = part.target.slice(5).replace(/[^a-zA-Z0-9-]/g, "");
+
+    return '<a class="wikilink link-out" href="' + esc(BLOG_SITE + "posts/" + slug + ".html" + (part.heading ? "#" + slugify(part.heading) : "")) + '" target="_blank" rel="noopener noreferrer"' +
+      (part.label ? "" : ' data-lazy-post="' + esc(slug) + '"') + ">" + esc(part.label || slug) + "</a>";
+  }
+
+  var found = typeof window.noteResolver === "function" ? window.noteResolver(part.target) : undefined;
 
   if (found === null) {
-    return '<span class="wiki-missing" title="No note with this name">' + esc(label || target) + "</span>";
+    return '<span class="wiki-missing" title="No note with this name">' + esc(part.label || part.target) + "</span>";
   }
 
-  var id = found ? found.id : target.replace(/[^a-zA-Z0-9_-]/g, "");
-  var words = label || (found ? found.title : "");
+  var id = found ? found.id : part.target.replace(/[^a-zA-Z0-9_-]/g, "");
+  var words = part.label || (found ? found.title + (part.heading ? " \u203a " + part.heading : "") : "");
+  var href = part.heading ? "/" + id + "#" + slugify(part.heading) : "/#" + id;
 
-  return '<a class="wikilink link-in" href="/#' + esc(id) + '" data-note="' + esc(id) + '"' + (words ? "" : ' data-lazy="1"') + ">" + esc(words || id) + "</a>";
+  return '<a class="wikilink link-in" href="' + esc(href) + '" data-note="' + esc(id) + '"' + (part.heading ? ' data-heading="' + esc(part.heading) + '"' : "") + (words ? "" : ' data-lazy="1"') + ">" + esc(words || id) + "</a>";
+}
+
+// A heading's address on the page. Two headings with the same words get -2, -3 ...
+var mdIds = { used: {}, prefix: "" };
+
+function headingId(markup) {
+  var base = slugify(String(markup).replace(/\[\[(?:[^\]|]+\|)?([^\]]+)\]\]/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`~=]/g, "")) || "section";
+  var id = base, n = 2;
+
+  while (mdIds.used[id]) { id = base + "-" + n; n += 1; }
+
+  mdIds.used[id] = true;
+
+  return mdIds.prefix + id;
+}
+
+// The part of a text under one heading, up to the next heading of the same or a higher level.
+function markdownSection(body, heading) {
+  var lines = String(body || "").replace(/\r\n?/g, "\n").split("\n"), wanted = slugify(heading), start = -1, level = 0, fenced = false;
+
+  for (var i = 0; i < lines.length; i++) {
+    if (/^\s*(```|~~~)/.test(lines[i])) { fenced = !fenced; continue; }
+    if (fenced) { continue; }
+
+    var m = lines[i].match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
+
+    if (!m) { continue; }
+
+    if (start === -1 && slugify(m[2].replace(/[*_`~=]|\[|\]|\([^)]*\)/g, "")) === wanted) { start = i + 1; level = m[1].length; continue; }
+    if (start !== -1 && m[1].length <= level) { return lines.slice(start, i).join("\n").trim(); }
+  }
+
+  return start === -1 ? null : lines.slice(start).join("\n").trim();
+}
+
+// ![[Note]] or ![[Note#Heading]] on a line of its own: the other article is drawn here by view.js (it has to be fetched).
+function embedHtml(raw) {
+  var part = wikiParse(raw), post = /^post:/i.test(part.target);
+
+  if (!part.target) { return ""; }
+
+  var id = post ? part.target.slice(5).replace(/[^a-zA-Z0-9-]/g, "") : part.target;
+  var found = typeof window.noteResolver === "function" && !post ? window.noteResolver(part.target) : undefined;
+
+  if (found === null) { return '<div class="embed embed-missing"><span class="wiki-missing">' + esc(part.target) + "</span></div>"; }
+
+  if (found) { id = found.id; }
+
+  id = id.replace(/[^a-zA-Z0-9_-]/g, "");
+
+  var key = (post ? "post:" : "note:") + id;
+  var url = post ? BLOG_SITE + "posts/" + id + ".html" : "/" + id;
+
+  return '<div class="embed embed-pending" data-embed="' + esc(key) + '" data-heading="' + esc(part.heading) + '"><div class="embed-head"><a href="' + esc(url + (part.heading ? "#" + slugify(part.heading) : "")) + '">' +
+    esc((found ? found.title : id) + (part.heading ? " \u203a " + part.heading : "")) + "</a></div></div>";
 }
 
 // Links, pictures, bold, italic, code and bare web addresses inside a line.
@@ -83,8 +166,8 @@ function inline(text) {
   });
 
   // [[note]] or [[note|words]]: a link to another note, like in Obsidian.
-  out = out.replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g, function (m, target, label) {
-    return keep(wikiHtml(target.trim(), (label || "").trim()));
+  out = out.replace(/!?\[\[((?:(?!\[\[)[^\]\n])+)\]\]/g, function (m, inner) {
+    return keep(wikiHtml(inner));
   });
 
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, label, url) {
@@ -109,7 +192,6 @@ function inline(text) {
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
     .replace(/~~(.+?)~~/g, "<del>$1</del>")
-    .replace(/==(red|orange|yellow|green|cyan|blue|purple|pink|grey|gray):(.+?)==/g, function (x, color, text) { return '<mark class="hl-' + (color === "gray" ? "grey" : color) + '">' + text + "</mark>"; })
     .replace(/==(.+?)==/g, "<mark>$1</mark>");
 
   return out.replace(/\u0000(\d+)\u0000/g, function (m, i) { return saved[Number(i)]; });
@@ -283,7 +365,7 @@ function blockMarkdown(source) {
   function special(l) {
     var t = l.trim();
 
-    return /^\s*```/.test(l) || /^#{1,4}\s/.test(t) || /^\s*>/.test(l) || /^(-{3,}|\*{3,})$/.test(t) || LIST_ITEM.test(l) || isImageLine(t) || parseVideoLine(t);
+    return /^\s*```/.test(l) || /^#{1,4}\s/.test(t) || /^\s*>/.test(l) || /^(-{3,}|\*{3,})$/.test(t) || LIST_ITEM.test(l) || isImageLine(t) || parseVideoLine(t) || /^!\[\[[^\]\n]+\]\]$/.test(t);
   }
 
   while (i < lines.length) {
@@ -311,10 +393,14 @@ function blockMarkdown(source) {
     if (h) {
       var level = Math.max(2, h[1].length);
 
-      out.push("<h" + level + ">" + inline(h[2]) + "</h" + level + ">");
+      out.push("<h" + level + ' id="' + esc(headingId(h[2])) + '">' + inline(h[2]) + "</h" + level + ">");
       i++;
       continue;
     }
+
+    var embedLine = t.match(/^!\[\[((?:(?!\[\[)[^\]\n])+)\]\]$/);
+
+    if (embedLine) { out.push(embedHtml(embedLine[1])); i++; continue; }
 
     if (/^(-{3,}|\*{3,})$/.test(t)) { out.push("<hr>"); i++; continue; }
 
@@ -371,8 +457,9 @@ function blockMarkdown(source) {
 }
 
 // The text of a note, as HTML. Set lite to true while writing (see mdLite).
-function markdown(source, lite) {
+function markdown(source, lite, options) {
   mdLite = Boolean(lite);
+  mdIds = { used: {}, prefix: options && options.prefix ? options.prefix : "" };
 
   return blockMarkdown(String(source || "").replace(/\r\n?/g, "\n"));
 }
@@ -455,91 +542,3 @@ document.addEventListener("click", function (event) {
     fallback();
   }
 });
-
-
-/* ==========================================================================
-   Picture viewer for pictures inside writing: click one to see it large.
-   Esc, the cross or a click outside closes it; the arrow keys step through a grid.
-   ========================================================================== */
-(function () {
-  let box = null;
-  let group = [];
-  let index = 0;
-
-  function build() {
-    if (box) { return box; }
-
-    document.body.insertAdjacentHTML("beforeend",
-      '<div class="imgview" id="imgview" role="dialog" aria-modal="true" aria-label="Picture" hidden>' +
-        '<button type="button" class="imgview-close" aria-label="Close">&times;</button>' +
-        '<button type="button" class="imgview-step prev" aria-label="Previous picture">&lsaquo;</button>' +
-        '<figure><img alt=""><figcaption></figcaption></figure>' +
-        '<button type="button" class="imgview-step next" aria-label="Next picture">&rsaquo;</button>' +
-      "</div>");
-    box = document.getElementById("imgview");
-
-    box.addEventListener("click", function (event) {
-      const t = event.target;
-
-      if (t === box || t.closest(".imgview-close")) { close(); }
-      else if (t.closest(".imgview-step.prev")) { step(-1); }
-      else if (t.closest(".imgview-step.next")) { step(1); }
-    });
-
-    return box;
-  }
-
-  function paint() {
-    const img = group[index];
-    const view = build();
-    const big = view.querySelector("img");
-
-    big.src = img.currentSrc || img.src;
-    big.alt = img.alt || "";
-    view.querySelector("figcaption").textContent = img.alt || "";
-    view.classList.toggle("single", group.length < 2);
-  }
-
-  function open(images, at) {
-    group = images;
-    index = at;
-    build().hidden = false;
-    document.body.classList.add("imgview-open");
-    paint();
-    box.querySelector(".imgview-close").focus();
-  }
-
-  function close() {
-    if (box) { box.hidden = true; }
-    document.body.classList.remove("imgview-open");
-  }
-
-  function step(by) {
-    if (group.length < 2) { return; }
-    index = (index + by + group.length) % group.length;
-    paint();
-  }
-
-  document.addEventListener("click", function (event) {
-    const img = event.target.closest && event.target.closest(".images img, .note img:not(.web-button), article img:not(.web-button)");
-
-    if (!img || img.classList.contains("web-button") || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) { return; }
-
-    event.preventDefault();
-
-    const holder = img.closest(".images");
-    const list = holder ? Array.prototype.slice.call(holder.querySelectorAll("img")) : [img];
-
-    open(list, Math.max(0, list.indexOf(img)));
-  });
-
-  document.addEventListener("keydown", function (event) {
-    if (!box || box.hidden) { return; }
-
-    if (event.key === "Escape") { event.stopPropagation(); close(); }
-    else if (event.key === "ArrowLeft") { step(-1); }
-    else if (event.key === "ArrowRight") { step(1); }
-  }, true);
-
-  window.addEventListener("hashchange", close);
-})();

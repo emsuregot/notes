@@ -1,9 +1,7 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Serif:wdth,wght@62.5..100,100..900&display=swap");
-:root { --bg: #F5F1EB; --text: #222; --muted: #6b6b68; --border: #dcd6cb; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #1b1b1a; --text: #e8e8e5; --muted: #9a9a95; --border: #2e2e2c; } }
-:root[data-theme="dark"] { --bg: #1b1b1a; --text: #e8e8e5; --muted: #9a9a95; --border: #2e2e2c; }
+:root { --bg: #fcfcfb; --text: #222; --muted: #6b6b68; --border: #e4e4e0; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1b1b1a; --text: #e8e8e5; --muted: #9a9a95; --border: #333331; } }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 1.1rem/1.6 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -.05em; -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1.125rem/1.7 "Source Serif 4", Georgia, serif; -webkit-font-smoothing: antialiased; }
 main { max-width: 640px; margin: 0 auto; padding: 56px 24px 96px; overflow-wrap: anywhere; }
 a { color: inherit; text-decoration-color: var(--border); text-underline-offset: 4px; text-decoration-thickness: 1px; }
 a:hover { text-decoration-color: currentColor; }
@@ -18,13 +16,13 @@ li { margin-bottom: 0.3em; }
 hr { border: 0; border-top: 1px solid var(--border); margin: 2em 0; }
 blockquote { margin: 1.6em 0; padding-left: 20px; border-left: 2px solid var(--border); color: var(--muted); font-style: italic; }
 blockquote p { margin: 0; }
-code { padding: 2px 5px; border-radius: 3px; background: var(--border); font: 0.875em "Fira Code", ui-monospace, Menlo, Consolas, monospace; }
+code { padding: 2px 5px; border-radius: 3px; background: var(--border); font: 0.875em ui-monospace, Menlo, Consolas, monospace; }
 pre { overflow-x: auto; padding: 14px 16px; border: 1px solid var(--border); border-radius: 4px; }
 pre code { padding: 0; background: none; }
 .empty { color: var(--muted); }
 .foot { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.9375rem; }
 
-:root { --font-mono: "Fira Code", ui-monospace, Menlo, Consolas, monospace; }
+:root { --font-mono: ui-monospace, Menlo, Consolas, monospace; }
 
 /* A small arrow after links in text: ↗ opens another site, → stays on this one. */
 a.link-out::after, a.link-in::after { display: inline-block; margin-left: 0.2em; font-size: 0.8em; text-decoration: none; opacity: 0.6; transition: transform 0.15s ease, opacity 0.15s ease; }
@@ -67,7 +65,7 @@ img.web-button { display: inline-block; width: 88px; height: 31px; border-radius
 
 /* Writing: highlight, task lists, lists inside lists, links between notes */
 h4 { margin: 1.4em 0 0.4em; font-size: 1.0625rem; font-weight: 600; }
-
+mark { padding: 0 3px; border-radius: 3px; background: rgba(255, 213, 79, 0.45); color: inherit; }
 ul ul, ul ol, ol ul, ol ol { margin: 0.3em 0 0.3em; }
 li.task { list-style: none; margin-left: -1.3em; }
 li.task input { margin-right: 6px; vertical-align: -1px; }
@@ -76,146 +74,14 @@ blockquote > :last-child { margin-bottom: 0; }
 a.wikilink { text-decoration-style: dotted; text-decoration-color: currentColor; }
 .wiki-missing { color: var(--muted); border-bottom: 1px dashed var(--muted); cursor: help; }
 
-/* Light / dark switch: a small icon in the top corner. */
-.theme-toggle { position: fixed; top: 14px; right: 14px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--bg); color: var(--muted); cursor: pointer; }
-.theme-toggle:hover { border-color: var(--text); color: var(--text); }
-.theme-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-
-/* The index: folders with the notes inside, and the graphs */
-.crumbs { margin: 0 0 18px; color: var(--muted); font-size: 0.9375rem; }
-.crumbs a { text-decoration: none; }
-.crumbs a:hover { text-decoration: underline; }
-.crumbs span { margin: 0 2px; opacity: .6; }
-.folders { margin: 36px 0 0; }
-.folder { margin: 0; border-top: 1px solid var(--border); }
-.folder:last-child { border-bottom: 1px solid var(--border); }
-.folder > summary { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 0; cursor: pointer; list-style: none; }
-.folder > summary::-webkit-details-marker { display: none; }
-.folder-name { font-weight: 600; }
-.folder-count { color: var(--muted); font-size: 0.875rem; }
-.folder ul { margin: 0 0 14px; padding: 0; list-style: none; }
-.folder li { display: flex; justify-content: space-between; gap: 16px; margin: 0; padding: 5px 0; }
-.folder li a { text-decoration: none; }
-.folder li a:hover { text-decoration: underline; }
-.note-date { color: var(--muted); font-size: 0.875rem; white-space: nowrap; }
-.note-graph { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border); }
-.note-graph h2 { margin: 0 0 4px; font-size: 1.125rem; }
-.note-graph .pg-note { margin: 0 0 8px; color: var(--muted); font-size: 0.9375rem; }
-.pg-canvas { display: block; width: 100%; height: 340px; border: 1px solid var(--border); border-radius: 4px; cursor: grab; touch-action: pan-y; }
-
-/* Accent colour for links */
-:root { --accent: #526D50; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent: #8FA58B; } }
-:root[data-theme="dark"] { --accent: #8FA58B; }
-@media print {  }
-
-a:not(.theme-toggle), .crumbs a, .foot a { color: var(--accent); text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-a:hover { text-decoration-color: currentColor; }
-.folder li a, .folder-name { color: var(--text); }
-.folder li a:hover { color: var(--accent); }
-:focus-visible { outline-color: var(--accent); }
-
-/* A note: the writing, with contents and the graph in a column on the right (below it on narrow screens) */
-.note-side:empty { display: none; }
-.note-contents { margin: 0 0 28px; font-size: 0.9375rem; line-height: 1.5; }
-.note-contents h2, .note-side .note-graph h2 { margin: 0 0 8px; color: var(--muted); font: 0.72rem "Fira Code", ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.08em; text-transform: uppercase; }
-.note-contents ol { margin: 0; padding: 0; list-style: none; }
-.note-contents li { margin: 0 0 6px; }
-.note-contents li.sub { padding-left: 14px; }
-.note-contents a { text-decoration: none; }
-.note-contents a:hover { text-decoration: underline; }
-.note-side .note-graph { margin: 0; padding: 0; border: 0; }
-.note-side .pg-canvas { height: 260px; }
-@media (max-width: 1099px) { .note-side { margin-top: 36px; } .note-side .note-graph { padding-top: 18px; border-top: 1px solid var(--border); } }
-@media (min-width: 1100px) {
-  body.has-side main { max-width: 1060px; }
-  .note-layout { display: grid; grid-template-columns: minmax(0, 640px) 260px; gap: 56px; align-items: start; }
-  .note-side { position: sticky; top: 28px; max-height: calc(100vh - 56px); overflow-y: auto; scrollbar-width: none; }
-  .note-side::-webkit-scrollbar { display: none; }
-}
-
-/* Smooth jumps to headings, and a scrollbar that only shows while scrolling */
-html { scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: transparent transparent; }
-html.is-scrolling { scrollbar-color: var(--border) transparent; }
-html::-webkit-scrollbar { width: 8px; }
-html::-webkit-scrollbar-thumb { background: transparent; border-radius: 4px; }
-html.is-scrolling::-webkit-scrollbar-thumb { background: var(--border); }
-.note-main h2, .note-main h3 { scroll-margin-top: 24px; }
-.note-side { scrollbar-width: none; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-
-/* Personal-homepage feel, same as jeffnet.blog: mono labels with a rule, plain rows, accent links */
-:root { --accent: #526D50; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent: #8FA58B; } }
-:root[data-theme="dark"] { --accent: #8FA58B; }
-.folders { margin-top: 40px; }
-.folder { border-top: 0; margin: 0 0 26px; }
-.folder:last-child { border-bottom: 0; }
-.folder > summary { padding: 0 0 6px; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
-.folder-name { color: var(--muted); font: 400 .78rem var(--font-mono); letter-spacing: .04em; text-transform: lowercase; }
-.folder-count { font: .72rem var(--font-mono); }
-.folder > summary:hover .folder-name { color: var(--text); }
-.folder li { padding: 6px 0; border-bottom: 1px solid var(--border); }
-.folder li:last-child { border-bottom: 0; }
-.folder li a { color: var(--accent); }
-.note-date { font: .72rem var(--font-mono); text-transform: lowercase; }
-.note-contents h2, .note-side .note-graph h2, .note-graph h2 { margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); font: 400 .72rem var(--font-mono); letter-spacing: .04em; text-transform: lowercase; color: var(--muted); }
-.note-graph { border-top: 0; padding-top: 0; }
-.pg-canvas { border: 1px solid var(--border); border-radius: 2px; }
-.crumbs, .crumbs a { font-family: var(--font-mono); font-size: .78rem; text-transform: lowercase; }
-.foot { border-top: 0; font: .78rem var(--font-mono); }
-.foot a { text-transform: lowercase; }
-.folder li { align-items: baseline; }
-
-/* Highlights: ==text== is yellow; ==red:text== and so on use the Obsidian colours. Soft tints that work on light and dark. */
-:root { --hl-amt: 26%; --hl-red: #e5484d; --hl-orange: #f76b15; --hl-yellow: #e9b100; --hl-green: #30a46c; --hl-cyan: #05a2c2; --hl-blue: #3e63dd; --hl-purple: #8e4ec6; --hl-pink: #e93d82; --hl-grey: #8b8d98; }
-:root[data-theme="dark"] { --hl-amt: 34%; --hl-red: #ff6369; --hl-orange: #ff9b4a; --hl-yellow: #ffd23f; --hl-green: #4cc38a; --hl-cyan: #3dd6f5; --hl-blue: #7d9bff; --hl-purple: #c28bf0; --hl-pink: #ff74b1; --hl-grey: #b0b4ba; }
-mark { --hl: var(--hl-yellow); padding: .02em .3em; border-radius: 4px; background: color-mix(in srgb, var(--hl) var(--hl-amt), transparent); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-mark.hl-red { --hl: var(--hl-red); } mark.hl-orange { --hl: var(--hl-orange); } mark.hl-yellow { --hl: var(--hl-yellow); } mark.hl-green { --hl: var(--hl-green); }
-mark.hl-cyan { --hl: var(--hl-cyan); } mark.hl-blue { --hl: var(--hl-blue); } mark.hl-purple { --hl: var(--hl-purple); } mark.hl-pink { --hl: var(--hl-pink); } mark.hl-grey { --hl: var(--hl-grey); }
-.hl-picker-unused { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; }
-.hl-picker-unused button { width: 18px; height: 18px; min-width: 0; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: color-mix(in srgb, var(--hl) 70%, transparent); cursor: pointer; }
-.hl-picker-unused button:hover { transform: scale(1.15); border-color: var(--text); }
-
-.hl-picker-unused{}
-/* grain card */
-:root { --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='1.4 0 0 0 -.2  1.4 0 0 0 -.2  1.4 0 0 0 -.2  0 0 0 0 .045'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); --card-tint: #F0ECE6; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --hl-amt: 34%; --hl-red: #ff6369; --hl-orange: #ff9b4a; --hl-yellow: #ffd23f; --hl-green: #4cc38a; --hl-cyan: #3dd6f5; --hl-blue: #7d9bff; --hl-purple: #c28bf0; --hl-pink: #ff74b1; --hl-grey: #b0b4ba; --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='1.4 0 0 0 .1  1.4 0 0 0 .1  1.4 0 0 0 .1  0 0 0 0 .055'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); --card-tint: rgba(255,255,255,.02); } }
-:root[data-theme="dark"] { --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='1.4 0 0 0 .1  1.4 0 0 0 .1  1.4 0 0 0 .1  0 0 0 0 .055'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); --card-tint: rgba(255,255,255,.02); }
-@media (min-width: 900px) { main { margin-top: 28px; padding: 40px 44px 56px; max-width: 724px; border: 1px solid var(--border); background: var(--grain), var(--card-tint); background-size: 220px 220px, auto; } }
-
-/* Picture viewer for pictures in writing */
-.images img { cursor: zoom-in; }
-.imgview { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 56px 72px; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(6px); }
-.imgview[hidden] { display: none; }
-.imgview figure { margin: 0; max-width: min(1200px, 100%); text-align: center; }
-.imgview img { display: block; max-width: 100%; max-height: 82vh; margin: 0 auto; border-radius: 4px; cursor: default; }
-.imgview figcaption { margin-top: 12px; color: var(--muted); font-size: .92rem; }
-.imgview figcaption:empty { display: none; }
-.imgview-close, .imgview-step { position: absolute; border: 1px solid var(--border); border-radius: 50%; background: var(--bg); color: var(--text); font: 300 1.6rem/1 var(--font-sans, system-ui); width: 42px; height: 42px; cursor: pointer; display: grid; place-items: center; padding: 0 0 3px; }
-.imgview-close { top: 18px; right: 20px; }
-.imgview-step { top: 50%; transform: translateY(-50%); }
-.imgview-step.prev { left: 18px; }
-.imgview-step.next { right: 18px; }
-.imgview.single .imgview-step { display: none; }
-.imgview-close:hover, .imgview-step:hover { border-color: var(--accent); color: var(--accent); }
-body.imgview-open { overflow: hidden; }
-@media (max-width: 700px) { .imgview { padding: 64px 12px 24px; } .imgview-step { top: auto; bottom: 14px; transform: none; } }
-
-.images.gallery:has(> figure:nth-child(3):last-child) { grid-template-columns: repeat(3, 1fr); }
-@media (max-width: 600px) { .images.gallery:has(> figure:nth-child(3):last-child) { grid-template-columns: 1fr 1fr; } }
-
-/* Pinterest-style gallery: pictures on consecutive lines flow into columns at their own proportions */
-.images.gallery { display: block; column-count: 3; column-gap: 14px; }
-.images.gallery:has(> figure:nth-child(2):last-child) { column-count: 2; }
-.images.gallery figure { break-inside: avoid; margin: 0 0 14px; }
-.images.gallery img { width: 100%; height: auto; aspect-ratio: auto; object-fit: initial; }
-.images.gallery figcaption { margin-top: 6px; }
-@media (max-width: 600px) { .images.gallery, .images.gallery:has(> figure:nth-child(3):last-child) { column-count: 2; column-gap: 10px; } .images.gallery figure { margin-bottom: 10px; } }
-
-/* A note with no side column (no links, no headings) must not keep an empty second column */
-body:not(.has-side) .note-layout { display: block; }
-
-/* Headings in Noto Serif Condensed; text in Inter (set on body above). --tracking: change one number to tune. */
-h1, h2, h3, .note-title { font-family: "Noto Serif", Georgia, serif; font-stretch: 75%; font-variation-settings: "wdth" 75; font-weight: 400; letter-spacing: -.01em; }
-.crumbs, .crumbs a, .folder-name, .note-date, .foot, .code-lang, .code-block pre, code { letter-spacing: 0; }
+/* Wiki-links: headings, embeds */
+.wiki-ambiguous { border-bottom-style: dotted; }
+.embed { margin: 1.6em 0; padding: 0 0 0 18px; border-left: 2px solid var(--border); }
+.embed-head { margin: 0 0 8px; font: 0.8125rem var(--font-mono); }
+.embed-head a { color: var(--muted); text-decoration: none; }
+.embed-head a:hover { color: var(--text); }
+.embed-body > :first-child { margin-top: 0; }
+.embed-body > :last-child { margin-bottom: 0; }
+.embed-body h2, .embed-body h3 { font-size: 1.1rem; }
+.embed-note { margin: 0; color: var(--muted); font-size: 0.9375rem; }
+.embed-missing { border-left-color: #c9a227; }
