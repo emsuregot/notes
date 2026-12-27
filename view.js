@@ -393,6 +393,191 @@ return;
 show();
 });
 
+
+// Link previews: hover (or focus, or press and hold) a link to a note or a blog post to see a small card.
+var peek = (function () {
+var card = null, current = null, showTimer = 0, hideTimer = 0, held = null, holdTimer = 0, cache = {};
+var canHover = !!(window.matchMedia && window.matchMedia("(hover: hover)").matches);
+
+function esc(text) { return String(text).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+function clip(text, n) { text = String(text).replace(/\s+/g, " ").trim(); return text.length > n ? text.slice(0, n).replace(/\s+\S*$/, "") + "\u2026" : text; }
+function plain(text) { return String(text).replace(/```[\s\S]*?```/g, " ").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^#{1,6}\s*/gm, "").replace(/^>\s?/gm, "").replace(/[*_`=~]+/g, "").replace(/^\s*[-+]\s+/gm, "").replace(/\s+/g, " ").trim(); }
+
+function target(a) {
+var raw = a.getAttribute("href") || "";
+var url;
+
+if (!raw || raw.charAt(0) === "#" || /^(mailto|tel|javascript):/i.test(raw) || a.classList.contains("no-peek") || a.closest(".note-contents, .graph, .embed-head")) { return null; }
+
+try { url = new URL(a.href, location.href); } catch (error) { return null; }
+
+var heading = ""; try { heading = decodeURIComponent(url.hash.slice(1)); } catch (error) { heading = url.hash.slice(1); }
+var blog = new URL(BLOG);
+
+if (url.origin === location.origin) {
+var id = url.pathname.replace(/^\/+|\/+$/g, "");
+
+return /^[A-Za-z0-9_-]+$/.test(id) && id !== "index" && id !== noteId() ? { kind: "note", id: id, heading: heading } : (id === noteId() ? null : null);
+}
+
+var m = url.origin === blog.origin && url.pathname.match(/\/posts\/([^/]+)\.html$/);
+
+return m ? { kind: "post", id: m[1], heading: heading } : null;
+}
+
+function section(body, slug) {
+var lines = String(body || "").replace(/\r\n?/g, "\n").split("\n"), level = 0, title = "", out = [], fence = false;
+
+for (var i = 0; i < lines.length; i += 1) {
+var line = lines[i];
+if (/^\s*```/.test(line)) { fence = !fence; if (level) { continue; } }
+var h = !fence && line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
+if (!level) { if (h && slugify(plain(h[2])) === slug) { level = h[1].length; title = plain(h[2]); } }
+else if (h && h[1].length <= level) { break; }
+else if (!fence) { out.push(line); }
+}
+
+return level ? { title: title, text: out.join("\n") } : null;
+}
+
+function slugify(text) { return String(text).toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
+
+function build(item, t, body, kind) {
+var words = item.words || plain(body).split(/\s+/).filter(Boolean).length;
+var sec = t.heading ? section(body, slugify(t.heading)) : null;
+var text = sec ? plain(sec.text) : "";
+var part = [];
+
+if (!text) { text = item.excerpt && item.excerpt.length > 40 ? item.excerpt : plain(body); }
+if (kind === "post" && item.maturity) { part.push(item.maturity); }
+if (item.date) { part.push(String(item.date).slice(0, 10)); }
+if (words >= 30) { part.push(Math.max(1, Math.round(words / 200)) + " min read"); }
+
+var tags = Array.isArray(item.tags) ? item.tags : String(item.tags || "").split(",");
+var img = (String(body).match(/!\[[^\]]*\]\(([^)\s]+)/) || [])[1] || item.cover || "";
+
+if (img && !/^https?:/.test(img)) { img = kind === "post" ? BLOG + String(img).replace(/^\/+/, "") : (img.charAt(0) === "/" ? img : ""); }
+
+return { label: kind === "post" ? (item.type || "post") : "note" + (item.folder ? " \u00b7 " + item.folder : ""), title: item.title || "Untitled", meta: part.join(" \u00b7 "), heading: sec ? sec.title : "", tags: tags.map(function (x) { return String(x).trim(); }).filter(Boolean).slice(0, 4), image: img, text: clip(text, sec ? 360 : 420) };
+}
+
+function load(t) {
+var key = t.kind + ":" + t.id + "#" + (t.heading || "");
+
+if (cache[key]) { return cache[key]; }
+
+cache[key] = (t.kind === "note"
+? getIndex().then(function (list) {
+var item = list.filter(function (n) { return n.id === t.id; })[0];
+
+if (item) { return build(item, t, item.text || "", "note"); }
+
+// Not in the public index (unlisted note): read the file itself.
+return getText("/n/" + t.id + ".md").then(function (text) {
+var fm = text.match(/^---\n([\s\S]*?)\n---\n?/), meta = {};
+if (fm) { fm[1].split("\n").forEach(function (l) { var kv = l.match(/^(\w+):\s*(.*)$/); if (kv) { meta[kv[1]] = kv[2].replace(/^"(.*)"$/, "$1"); } }); text = text.slice(fm[0].length); }
+return build({ title: meta.title, date: meta.date, folder: "" }, t, text, "note");
+});
+})
+: loadPosts().then(function (list) {
+var post = list.filter(function (p) { return p.slug === t.id && !p.draft; })[0];
+
+return post ? build(post, t, post.body || "", "post") : null;
+})).catch(function () { delete cache[key]; return null; });
+
+return cache[key];
+}
+
+function ensure() {
+if (card) { return card; }
+document.body.insertAdjacentHTML("beforeend", '<div class="linkpeek" role="tooltip" aria-hidden="true"></div>');
+card = document.querySelector(".linkpeek");
+card.addEventListener("mouseenter", function () { clearTimeout(hideTimer); });
+card.addEventListener("mouseleave", hide);
+return card;
+}
+
+function place(a) {
+var box = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+var left = Math.max(12, Math.min(box.left, window.innerWidth - w - 12));
+var top = box.bottom + 10;
+
+if (top + h > window.innerHeight - 10 && box.top - h - 10 > 10) { top = box.top - h - 10; }
+top = Math.max(10, Math.min(top, window.innerHeight - h - 10));
+card.style.left = left + window.scrollX + "px";
+card.style.top = top + window.scrollY + "px";
+}
+
+function show(a, t) {
+load(t).then(function (data) {
+if (!data || current !== a) { return; }
+
+ensure().innerHTML = (data.image ? '<div class="linkpeek-img" style="background-image:url(\'' + esc(data.image).replace(/'/g, "%27") + '\')"></div>' : "") +
+'<div class="linkpeek-body"><div class="linkpeek-label">' + esc(data.label) + (data.meta ? " \u00b7 " + esc(data.meta) : "") + "</div>" +
+'<div class="linkpeek-title">' + esc(data.title) + "</div>" +
+(data.heading ? '<div class="linkpeek-section">\u00a7 ' + esc(data.heading) + "</div>" : "") +
+(data.text ? '<p class="linkpeek-text">' + esc(data.text) + "</p>" : "") +
+(data.tags.length ? '<div class="linkpeek-tags">' + data.tags.map(function (x) { return "<span>#" + esc(x) + "</span>"; }).join("") + "</div>" : "") + "</div>";
+card.style.visibility = "hidden";
+card.classList.add("is-on");
+place(a);
+card.style.visibility = "";
+card.setAttribute("aria-hidden", "false");
+});
+}
+
+function hide() {
+clearTimeout(showTimer);
+clearTimeout(hideTimer);
+hideTimer = setTimeout(function () { current = null; if (card) { card.classList.remove("is-on"); card.setAttribute("aria-hidden", "true"); } }, 160);
+}
+
+function close() { clearTimeout(showTimer); current = null; if (card) { card.classList.remove("is-on"); card.setAttribute("aria-hidden", "true"); } }
+
+function begin(a, delay) {
+var t = target(a);
+
+if (!t) { return; }
+if (a === current && card && card.classList.contains("is-on")) { clearTimeout(hideTimer); return; }
+clearTimeout(hideTimer);
+clearTimeout(showTimer);
+current = a;
+showTimer = setTimeout(function () { show(a, t); }, delay);
+}
+
+function link(event) { return event.target.closest && event.target.closest("a[href]"); }
+
+if (canHover) {
+document.addEventListener("mouseover", function (event) { var a = link(event); if (a) { begin(a, 320); } });
+document.addEventListener("mouseout", function (event) { var a = link(event); if (a && a === current) { hide(); } });
+}
+
+document.addEventListener("focusin", function (event) { var a = link(event); if (a && a.matches(":focus-visible")) { begin(a, 250); } });
+document.addEventListener("focusout", function (event) { var a = link(event); if (a && a === current) { hide(); } });
+document.addEventListener("keydown", function (event) { if (event.key === "Escape") { close(); } });
+
+document.addEventListener("touchstart", function (event) {
+var a = link(event);
+
+clearTimeout(holdTimer);
+if (!a || !target(a)) { if (!(card && card.contains(event.target))) { close(); } return; }
+holdTimer = setTimeout(function () { held = a; begin(a, 0); }, 480);
+}, { passive: true });
+document.addEventListener("touchmove", function () { clearTimeout(holdTimer); }, { passive: true });
+document.addEventListener("touchend", function () { clearTimeout(holdTimer); }, { passive: true });
+document.addEventListener("contextmenu", function (event) { var a = link(event); if (a && held === a) { event.preventDefault(); } });
+document.addEventListener("click", function (event) {
+var a = link(event);
+
+if (held && a === held) { event.preventDefault(); event.stopPropagation(); held = null; return; }
+close();
+}, true);
+window.addEventListener("hashchange", close);
+window.addEventListener("popstate", close);
+
+return { close: close };
+})();
+
   // The page scrollbar only shows while you scroll.
   var scrollTimer = 0;
 
