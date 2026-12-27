@@ -14,9 +14,11 @@ function createGraph(options) {
   let fitted = false;
   let width = 0;
   let height = 0;
+  // Forces can be changed while it runs: graph.physics.repulsion / distance / pull / gravity.
+  const phys = Object.assign({ repulsion: 1400, distance: 80, pull: 0.02, gravity: 0.004 }, options.physics || {});
 
   function radius(node) {
-    return 5 + 2.2 * Math.sqrt(node.degree);
+    return node.size || 5 + 2.2 * Math.sqrt(node.degree);
   }
 
   function query() {
@@ -67,23 +69,47 @@ function createGraph(options) {
       return;
     }
 
-    for (let i = 0; i < shown.length; i++) {
-      const a = shown[i];
+    function push(a, b) {
+      let dx = a.x - b.x;
+      let dy = a.y - b.y;
+      let d2 = dx * dx + dy * dy;
 
-      for (let j = i + 1; j < shown.length; j++) {
-        const b = shown[j];
-        let dx = a.x - b.x;
-        let dy = a.y - b.y;
-        let d2 = dx * dx + dy * dy;
+      if (d2 < 1) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d2 = 1; }
+      if (d2 > 90000) { return; }
 
-        if (d2 < 1) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d2 = 1; }
-        if (d2 > 90000) { continue; }
+      const force = phys.repulsion / d2;
+      const d = Math.sqrt(d2);
 
-        const force = 1400 / d2;
-        const d = Math.sqrt(d2);
+      a.vx += dx / d * force; a.vy += dy / d * force;
+      b.vx -= dx / d * force; b.vy -= dy / d * force;
+    }
 
-        a.vx += dx / d * force; a.vy += dy / d * force;
-        b.vx -= dx / d * force; b.vy -= dy / d * force;
+    if (shown.length > 250) {
+      // Big graphs: only compare dots in neighbouring cells instead of every pair.
+      const grid = {};
+
+      shown.forEach(function (node, i) {
+        node.gi = i;
+        const key = Math.floor(node.x / 300) + "," + Math.floor(node.y / 300);
+
+        (grid[key] = grid[key] || []).push(node);
+      });
+
+      shown.forEach(function (a) {
+        const cx = Math.floor(a.x / 300);
+        const cy = Math.floor(a.y / 300);
+
+        for (let gx = cx - 1; gx <= cx + 1; gx++) {
+          for (let gy = cy - 1; gy <= cy + 1; gy++) {
+            const cell = grid[gx + "," + gy];
+
+            if (cell) { cell.forEach(function (b) { if (b.gi > a.gi) { push(a, b); } }); }
+          }
+        }
+      });
+    } else {
+      for (let i = 0; i < shown.length; i++) {
+        for (let j = i + 1; j < shown.length; j++) { push(shown[i], shown[j]); }
       }
     }
 
@@ -91,15 +117,15 @@ function createGraph(options) {
       const dx = edge.b.x - edge.a.x;
       const dy = edge.b.y - edge.a.y;
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const pull = (d - 80) * 0.02;
+      const pull = (d - phys.distance) * phys.pull * (edge.w ? Math.min(2.5, 0.6 + edge.w) : 1);
 
       edge.a.vx += dx / d * pull; edge.a.vy += dy / d * pull;
       edge.b.vx -= dx / d * pull; edge.b.vy -= dy / d * pull;
     });
 
     shown.forEach(function (node) {
-      node.vx -= node.x * 0.004;
-      node.vy -= node.y * 0.004;
+      node.vx -= node.x * phys.gravity;
+      node.vy -= node.y * phys.gravity;
 
       if (drag && drag.node === node) {
         node.vx = 0; node.vy = 0;
@@ -195,11 +221,13 @@ function createGraph(options) {
 
       ctx.globalAlpha = focus ? (lit ? 1 : 0.08) : 0.5;
       ctx.strokeStyle = lit ? c.text : c.muted;
-      ctx.lineWidth = (lit ? 1.6 : 1) / view.k;
+      ctx.lineWidth = (lit ? 1.6 : 1) * (edge.w ? Math.min(3, 0.6 + edge.w) : 1) / view.k;
+      ctx.setLineDash(edge.dashed ? [4 / view.k, 4 / view.k] : []);
       ctx.beginPath();
       ctx.moveTo(edge.a.x, edge.a.y);
       ctx.lineTo(edge.b.x, edge.b.y);
       ctx.stroke();
+      ctx.setLineDash([]);
 
       // Optional arrowhead at the end an edge points to (edge.dir = "ab" or "ba", or "both").
       if (options.arrows && edge.dir) {
@@ -233,7 +261,7 @@ function createGraph(options) {
       const r = radius(node);
 
       ctx.globalAlpha = dim ? 0.15 : (node.dist > 1 ? (node.dist > 2 ? 0.5 : 0.75) : 1);
-      ctx.fillStyle = node.kind === "post" ? c.post : node.kind === "here" ? c.text : c.note;
+      ctx.fillStyle = node.color || (node.kind === "post" ? c.post : node.kind === "here" ? c.text : c.note);
       ctx.beginPath();
 
       if (node.kind === "post") {
@@ -252,7 +280,7 @@ function createGraph(options) {
         ctx.stroke();
       }
 
-      if (match || node === hover || (focus && focus[node.key]) || (view.k > 0.7 && !dim)) {
+      if (match || node === hover || (focus && focus[node.key]) || (view.k > (shown.length > 300 ? 1.6 : 0.7) && !dim)) {
         ctx.fillStyle = c.text;
         ctx.fillText(node.label.length > 28 ? node.label.slice(0, 27) + "…" : node.label, node.x, node.y + r + 14 / view.k);
       }
@@ -362,5 +390,5 @@ function createGraph(options) {
 
   requestAnimationFrame(frame);
 
-  return { setData: setData, refit: function () { fitted = false; }, fit: fit, zoom: function (f) { view.x = width / 2 - (width / 2 - view.x) * Math.min(4, Math.max(0.15, view.k * f)) / view.k; view.y = height / 2 - (height / 2 - view.y) * Math.min(4, Math.max(0.15, view.k * f)) / view.k; view.k = Math.min(4, Math.max(0.15, view.k * f)); } };
+  return { setData: setData, physics: phys, reheat: function () { heat = Math.max(heat, 0.8); }, refit: function () { fitted = false; }, fit: fit, zoom: function (f) { view.x = width / 2 - (width / 2 - view.x) * Math.min(4, Math.max(0.15, view.k * f)) / view.k; view.y = height / 2 - (height / 2 - view.y) * Math.min(4, Math.max(0.15, view.k * f)) / view.k; view.k = Math.min(4, Math.max(0.15, view.k * f)); } };
 }
