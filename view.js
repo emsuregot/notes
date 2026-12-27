@@ -75,6 +75,166 @@ if (height) { canvas.style.height = height + "px"; }
 createGraph({ canvas: canvas, zoomWithKey: true, open: openGraphLink }).setData({ nodes: nodes, edges: edges });
 }
 
+/* ---------- Local graph: this note in the middle, 1 to 3 steps out ---------- */
+
+function graphPrefs(change) {
+var prefs = { depth: 1, collapsed: false };
+
+try { prefs = Object.assign(prefs, JSON.parse(localStorage.getItem("local-graph") || "{}")); } catch (error) { /* private mode */ }
+
+if (change) {
+Object.assign(prefs, change);
+try { localStorage.setItem("local-graph", JSON.stringify(prefs)); } catch (error) { /* ignore */ }
+}
+
+return prefs;
+}
+
+function localGraph(side, id, title, base, index) {
+var prefs = graphPrefs();
+var section = document.createElement("section");
+
+section.className = "note-graph local-graph" + (prefs.collapsed ? " is-collapsed" : "");
+section.innerHTML = '<div class="lg-head"><h2>Connections</h2><div class="lg-tools">' +
+[1, 2, 3].map(function (d) { return '<button type="button" class="lg-depth' + (d === prefs.depth ? " is-on" : "") + '" data-depth="' + d + '" aria-label="Show links ' + d + (d === 1 ? " step" : " steps") + ' away" title="' + d + (d === 1 ? " step" : " steps") + '">' + d + "</button>"; }).join("") +
+'<button type="button" class="lg-btn lg-fit" aria-label="Reset view" title="Reset view">\u21ba</button>' +
+'<button type="button" class="lg-btn lg-full" aria-label="Fullscreen" title="Fullscreen">\u2922</button>' +
+'<button type="button" class="lg-btn lg-fold" aria-label="Collapse" aria-expanded="' + (prefs.collapsed ? "false" : "true") + '" title="Collapse">' + (prefs.collapsed ? "+" : "\u2013") + "</button></div></div>" +
+'<div class="lg-body"><canvas class="pg-canvas lg-canvas"></canvas><p class="lg-info"></p>' +
+'<p class="lg-key"><span><i class="lg-sq"></i>post</span><span><i class="lg-dot"></i>note</span><span>\u2192 links to</span></p></div>';
+side.appendChild(section);
+
+var canvas = section.querySelector(".lg-canvas");
+var info = section.querySelector(".lg-info");
+var graph = createGraph({ canvas: canvas, zoomWithKey: true, arrows: true, open: function (node) { if (!node.current) { openGraphLink(node); } } });
+var key = "n:" + id;
+
+function model(posts) {
+var out = {}, inn = {}, label = {}, kind = {}, url = {};
+
+function reg(k, kd, lab, u) { if (!label[k]) { label[k] = lab; kind[k] = kd; url[k] = u; } }
+function link(a, b) { if (a !== b) { (out[a] = out[a] || {})[b] = 1; (inn[b] = inn[b] || {})[a] = 1; } }
+
+reg(key, "note", title || "This note", "");
+base.nodes.slice(1).forEach(function (n) { reg(n.key, n.kind, n.label, n.url); link(n.incoming ? n.key : key, n.incoming ? key : n.key); });
+
+index.forEach(function (n) {
+reg("n:" + n.id, "note", n.title || "Untitled", "/" + n.id);
+(n.links || []).forEach(function (t) { link("n:" + n.id, "n:" + t); });
+(n.posts || []).forEach(function (sl) { reg("p:" + sl, "post", sl, BLOG + "posts/" + sl + ".html"); link("n:" + n.id, "p:" + sl); });
+});
+
+(posts || []).forEach(function (p) {
+if (!p.slug || p.draft) { return; }
+
+var from = "p:" + p.slug, body = p.body || "", m;
+var wiki = /!?\[\[((?:(?!\[\[)[^\]\n])+)\]\]/g, pages = /posts\/([a-z0-9-]+)\.html/gi, notes = /notes\.jeffnet\.blog\/(?:n\/)?([A-Za-z0-9_-]+)/g;
+
+reg(from, "post", p.title || p.slug, BLOG + "posts/" + p.slug + ".html");
+label[from] = p.title || label[from];
+
+while ((m = wiki.exec(body))) {
+var t = m[1].split("|")[0].split("#")[0].trim();
+
+if (/^post:/i.test(t)) { link(from, "p:" + t.slice(5).trim()); } else if (/^[A-Za-z0-9_-]+$/.test(t)) { link(from, "n:" + t); }
+}
+while ((m = pages.exec(body))) { link(from, "p:" + m[1]); }
+while ((m = notes.exec(body))) { link(from, "n:" + m[1]); }
+});
+
+return { out: out, inn: inn, label: label, kind: kind, url: url };
+}
+
+function data(md, depth) {
+var dist = {}, ring = [key], count = 1;
+
+dist[key] = 0;
+
+for (var d = 1; d <= depth; d += 1) {
+var next = [];
+
+ring.forEach(function (from) {
+Object.keys(md.out[from] || {}).concat(Object.keys(md.inn[from] || {})).forEach(function (to) {
+if (dist[to] === undefined && count < 80) { dist[to] = d; count += 1; next.push(to); }
+});
+});
+ring = next;
+}
+
+var byKey = {}, nodes = [], edges = [];
+
+Object.keys(dist).forEach(function (k) {
+var lab = md.label[k] || (k.slice(2));
+var node = { key: k, kind: (md.kind[k] || (k.charAt(0) === "p" ? "post" : "note")) === "post" ? "post" : "note", label: lab, url: md.url[k] || (k.charAt(0) === "p" ? BLOG + "posts/" + k.slice(2) + ".html" : "/" + k.slice(2)), degree: 0, dist: dist[k], current: k === key };
+
+byKey[k] = node;
+nodes.push(node);
+});
+Object.keys(dist).forEach(function (from) {
+Object.keys(md.out[from] || {}).forEach(function (to) {
+if (!byKey[to]) { return; }
+
+var back = md.out[to] && md.out[to][from];
+
+if (back && from > to) { return; }
+
+edges.push({ a: byKey[from], b: byKey[to], dir: back ? "both" : "ab" });
+byKey[from].degree += 1;
+byKey[to].degree += 1;
+});
+});
+
+return { nodes: nodes, edges: edges };
+}
+
+function render() {
+var depth = graphPrefs().depth;
+
+(depth > 1 ? loadPosts() : Promise.resolve([])).then(function (posts) {
+var d = data(model(posts), depth);
+
+graph.setData(d);
+graph.refit();
+info.textContent = (d.nodes.length - 1) + (d.nodes.length === 2 ? " connection" : " connections") + " within " + depth + (depth === 1 ? " step" : " steps");
+});
+}
+
+function setFull(on) {
+section.classList.toggle("is-full", on);
+document.body.classList.toggle("lg-open", on);
+section.querySelector(".lg-full").setAttribute("aria-label", on ? "Exit fullscreen" : "Fullscreen");
+graph.refit();
+}
+
+section.addEventListener("click", function (event) {
+var button = event.target.closest && event.target.closest("button");
+
+if (!button) { return; }
+
+if (button.classList.contains("lg-depth")) {
+graphPrefs({ depth: Number(button.dataset.depth) });
+Array.prototype.forEach.call(section.querySelectorAll(".lg-depth"), function (b) { b.classList.toggle("is-on", b === button); });
+render();
+} else if (button.classList.contains("lg-fit")) {
+graph.refit();
+} else if (button.classList.contains("lg-full")) {
+setFull(!section.classList.contains("is-full"));
+} else if (button.classList.contains("lg-fold")) {
+var folded = !section.classList.contains("is-collapsed");
+
+section.classList.toggle("is-collapsed", folded);
+button.textContent = folded ? "+" : "\u2013";
+button.setAttribute("aria-expanded", folded ? "false" : "true");
+graphPrefs({ collapsed: folded });
+if (!folded) { graph.refit(); }
+}
+});
+
+document.addEventListener("keydown", function (event) { if (event.key === "Escape" && section.classList.contains("is-full")) { setFull(false); } });
+render();
+}
+
+
 /* ---------- The index ---------- */
 
 function showHome() {
@@ -157,12 +317,12 @@ var jobs = [];
 
 index.forEach(function (note) { titles[note.id] = note.title; });
 
-function add(key, kind, label, url) {
+function add(key, kind, label, url, incoming) {
 if (seen[key]) { return; }
 
 seen[key] = true;
 
-var node = { key: key, kind: kind, label: label, url: url, degree: 1 };
+var node = { key: key, kind: kind, label: label, url: url, degree: 1, incoming: !!incoming };
 
 nodes.push(node);
 edges.push({ a: nodes[0], b: node });
@@ -194,7 +354,7 @@ jobs.push(fetchTitle(target, node));
 
 // Notes in the index that link here.
 index.forEach(function (note) {
-if (note.id !== id && (note.links || []).indexOf(id) !== -1) { add("n:" + note.id, "note", note.title || "Untitled", "/" + note.id); }
+if (note.id !== id && (note.links || []).indexOf(id) !== -1) { add("n:" + note.id, "note", note.title || "Untitled", "/" + note.id, true); }
 });
 
 return { nodes: nodes, edges: edges, jobs: jobs };
@@ -357,7 +517,7 @@ var graph = connectionsOf(id, note.meta.title, note.body, index);
 
 Promise.all(graph.jobs).then(function () {
 if (graph.nodes.length > 1) {
-addGraph(side, "Connections", "", graph.nodes, graph.edges, 260);
+localGraph(side, id, note.meta.title, graph, index);
 }
 
 if (!side.children.length) { side.remove(); document.body.classList.remove("has-side"); }

@@ -200,6 +200,28 @@ function createGraph(options) {
       ctx.moveTo(edge.a.x, edge.a.y);
       ctx.lineTo(edge.b.x, edge.b.y);
       ctx.stroke();
+
+      // Optional arrowhead at the end an edge points to (edge.dir = "ab" or "ba", or "both").
+      if (options.arrows && edge.dir) {
+        const heads = edge.dir === "both" ? [[edge.a, edge.b], [edge.b, edge.a]] : edge.dir === "ba" ? [[edge.b, edge.a]] : [[edge.a, edge.b]];
+
+        heads.forEach(function (pair) {
+          const from = pair[0];
+          const to = pair[1];
+          const ang = Math.atan2(to.y - from.y, to.x - from.x);
+          const tipX = to.x - Math.cos(ang) * (radius(to) + 2);
+          const tipY = to.y - Math.sin(ang) * (radius(to) + 2);
+          const s = 5 / Math.sqrt(view.k);
+
+          ctx.fillStyle = lit ? c.text : c.muted;
+          ctx.beginPath();
+          ctx.moveTo(tipX, tipY);
+          ctx.lineTo(tipX - Math.cos(ang - 0.45) * s * 1.6, tipY - Math.sin(ang - 0.45) * s * 1.6);
+          ctx.lineTo(tipX - Math.cos(ang + 0.45) * s * 1.6, tipY - Math.sin(ang + 0.45) * s * 1.6);
+          ctx.closePath();
+          ctx.fill();
+        });
+      }
     });
 
     ctx.font = (12 / view.k) + "px Georgia, serif";
@@ -210,7 +232,7 @@ function createGraph(options) {
       const dim = (focus && !focus[node.key]) || (q && !match);
       const r = radius(node);
 
-      ctx.globalAlpha = dim ? 0.15 : 1;
+      ctx.globalAlpha = dim ? 0.15 : (node.dist > 1 ? (node.dist > 2 ? 0.5 : 0.75) : 1);
       ctx.fillStyle = node.kind === "post" ? c.post : node.kind === "here" ? c.text : c.note;
       ctx.beginPath();
 
@@ -221,6 +243,14 @@ function createGraph(options) {
       }
 
       ctx.fill();
+
+      if (node.current) {
+        ctx.strokeStyle = c.text;
+        ctx.lineWidth = 1.5 / view.k;
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r + 4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       if (match || node === hover || (focus && focus[node.key]) || (view.k > 0.7 && !dim)) {
         ctx.fillStyle = c.text;
@@ -332,5 +362,5 @@ function createGraph(options) {
 
   requestAnimationFrame(frame);
 
-  return { setData: setData, refit: function () { fitted = false; } };
+  return { setData: setData, refit: function () { fitted = false; }, fit: fit, zoom: function (f) { view.x = width / 2 - (width / 2 - view.x) * Math.min(4, Math.max(0.15, view.k * f)) / view.k; view.y = height / 2 - (height / 2 - view.y) * Math.min(4, Math.max(0.15, view.k * f)) / view.k; view.k = Math.min(4, Math.max(0.15, view.k * f)); } };
 }
