@@ -47,27 +47,110 @@ return '<img src="' + esc(fixLink(url)) + '" alt="' + esc(alt) + '" loading="laz
 
 /* ---------- Links between notes ---------- */
 
-// The editor sets window.noteResolver(target) so it can look notes up by link name or title.
+var BLOG_SITE = "https://jeffnet.blog/";
+
+function slugify(text) {
+  return String(text || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+// [[Title#Heading|words]]: target, heading and words apart.
+function wikiParse(raw) {
+  var target = String(raw), label = "", heading = "", bar = target.indexOf("|");
+
+  if (bar !== -1) { label = target.slice(bar + 1).trim(); target = target.slice(0, bar); }
+
+  var hash = target.indexOf("#");
+
+  if (hash !== -1 && target.slice(hash + 1).trim()) { heading = target.slice(hash + 1).trim(); target = target.slice(0, hash); }
+
+  return { target: target.trim(), heading: heading, label: label };
+}
+
+// The editor sets window.noteResolver(target) so it can look notes up by link name, title or alias.
 // It returns { id, title } or null. The public page has none: it takes the target as a link name,
 // and view.js fills in the title of each linked note afterwards.
-function wikiHtml(target, label) {
-// [[post:address|words]] is a link to a post on the blog.
-if (/^post:/i.test(target)) {
-var slug = target.slice(5).replace(/[^a-zA-Z0-9-]/g, "");
+// Forms: [[Note]] [[Note|words]] [[Note#Heading]] [[Note#Heading|words]] [[#Heading]] [[post:address#Heading|words]]
+function wikiHtml(raw) {
+  var part = wikiParse(raw);
 
-return linkHtml(label || slug, "https://jeffnet.blog/posts/" + slug + ".html");
+  // [[#Heading]]: a jump inside this note.
+  if (!part.target && part.heading) {
+    return '<a class="wikilink wiki-jump" href="#' + esc(slugify(part.heading)) + '" data-jump="' + esc(slugify(part.heading)) + '">' + esc(part.label || part.heading) + "</a>";
+  }
+
+  // [[post:address|words]] is a link to a post on the blog.
+  if (/^post:/i.test(part.target)) {
+    var slug = part.target.slice(5).replace(/[^a-zA-Z0-9-]/g, "");
+
+    return linkHtml(part.label || slug, BLOG_SITE + "posts/" + slug + ".html" + (part.heading ? "#" + slugify(part.heading) : ""));
+  }
+
+  var found = typeof window.noteResolver === "function" ? window.noteResolver(part.target) : undefined;
+
+  if (found === null) {
+    return '<span class="wiki-missing" title="No note with this name">' + esc(part.label || part.target) + "</span>";
+  }
+
+  var id = found ? found.id : part.target.replace(/[^a-zA-Z0-9_-]/g, "");
+  var words = part.label || (found ? found.title + (part.heading ? " \u203a " + part.heading : "") : "");
+  var href = part.heading ? "/" + id + "#" + slugify(part.heading) : "/#" + id;
+
+  return '<a class="wikilink link-in" href="' + esc(href) + '" data-note="' + esc(id) + '"' + (part.heading ? ' data-heading="' + esc(part.heading) + '"' : "") + (words ? "" : ' data-lazy="1"') + ">" + esc(words || id) + "</a>";
 }
 
-var found = typeof window.noteResolver === "function" ? window.noteResolver(target) : undefined;
+// A heading's address on the page. Two headings with the same words get -2, -3 ...
+var mdIds = { used: {}, prefix: "" };
 
-if (found === null) {
-return '<span class="wiki-missing" title="No note with this name">' + esc(label || target) + "</span>";
+function headingId(markup) {
+  var base = slugify(String(markup).replace(/\[\[(?:[^\]|]+\|)?([^\]]+)\]\]/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`~=]/g, "")) || "section";
+  var id = base, n = 2;
+
+  while (mdIds.used[id]) { id = base + "-" + n; n += 1; }
+
+  mdIds.used[id] = true;
+
+  return mdIds.prefix + id;
 }
 
-var id = found ? found.id : target.replace(/[^a-zA-Z0-9_-]/g, "");
-var words = label || (found ? found.title : "");
+// The part of a text under one heading, up to the next heading of the same or a higher level.
+function markdownSection(body, heading) {
+  var lines = String(body || "").replace(/\r\n?/g, "\n").split("\n"), wanted = slugify(heading), start = -1, level = 0, fenced = false;
 
-return '<a class="wikilink link-in" href="/#' + esc(id) + '" data-note="' + esc(id) + '"' + (words ? "" : ' data-lazy="1"') + ">" + esc(words || id) + "</a>";
+  for (var i = 0; i < lines.length; i++) {
+    if (/^\s*(```|~~~)/.test(lines[i])) { fenced = !fenced; continue; }
+    if (fenced) { continue; }
+
+    var m = lines[i].match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
+
+    if (!m) { continue; }
+
+    if (start === -1 && slugify(m[2].replace(/[*_`~=]|\[|\]|\([^)]*\)/g, "")) === wanted) { start = i + 1; level = m[1].length; continue; }
+    if (start !== -1 && m[1].length <= level) { return lines.slice(start, i).join("\n").trim(); }
+  }
+
+  return start === -1 ? null : lines.slice(start).join("\n").trim();
+}
+
+// ![[Note]] or ![[Note#Heading]] on a line of its own: view.js fetches the other article and draws it here.
+function embedHtml(raw) {
+  var part = wikiParse(raw), post = /^post:/i.test(part.target);
+
+  if (!part.target) { return ""; }
+
+  var id = post ? part.target.slice(5).replace(/[^a-zA-Z0-9-]/g, "") : part.target;
+  var found = typeof window.noteResolver === "function" && !post ? window.noteResolver(part.target) : undefined;
+
+  if (found === null) { return '<div class="embed embed-missing"><span class="wiki-missing">' + esc(part.target) + "</span></div>"; }
+
+  if (found) { id = found.id; }
+
+  id = id.replace(/[^a-zA-Z0-9_-]/g, "");
+
+  var key = (post ? "post:" : "note:") + id;
+  var url = post ? BLOG_SITE + "posts/" + id + ".html" : "/" + id;
+
+  return '<div class="embed embed-pending" data-embed="' + esc(key) + '" data-heading="' + esc(part.heading) + '"><div class="embed-head"><a href="' + esc(url + (part.heading ? "#" + slugify(part.heading) : "")) + '">' +
+    esc((found ? found.title : id) + (part.heading ? " \u203a " + part.heading : "")) + "</a></div></div>";
 }
 
 // Links, pictures, bold, italic, code and bare web addresses inside a line.
@@ -83,8 +166,8 @@ return keep(imageHtml(alt, url));
 });
 
 // [[note]] or [[note|words]]: a link to another note, like in Obsidian.
-out = out.replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g, function (m, target, label) {
-return keep(wikiHtml(target.trim(), (label || "").trim()));
+out = out.replace(/!?\[\[((?:(?!\[\[)[^\]\n])+)\]\]/g, function (m, inner) {
+return keep(wikiHtml(inner));
 });
 
 out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, label, url) {
@@ -283,7 +366,7 @@ function blank(l) { return !l.trim(); }
 function special(l) {
 var t = l.trim();
 
-return /^\s*```/.test(l) || /^#{1,4}\s/.test(t) || /^\s*>/.test(l) || /^(-{3,}|\*{3,})$/.test(t) || LIST_ITEM.test(l) || isImageLine(t) || parseVideoLine(t);
+return /^\s*```/.test(l) || /^#{1,4}\s/.test(t) || /^\s*>/.test(l) || /^(-{3,}|\*{3,})$/.test(t) || LIST_ITEM.test(l) || isImageLine(t) || parseVideoLine(t) || /^!\[\[[^\]\n]+\]\]$/.test(t);
 }
 
 while (i < lines.length) {
@@ -311,10 +394,14 @@ var h = t.match(/^(#{1,4})\s+(.+)$/);
 if (h) {
 var level = Math.max(2, h[1].length);
 
-out.push("<h" + level + ">" + inline(h[2]) + "</h" + level + ">");
+out.push("<h" + level + ' id="' + esc(headingId(h[2])) + '">' + inline(h[2]) + "</h" + level + ">");
 i++;
 continue;
 }
+
+var embedLine = t.match(/^!\[\[((?:(?!\[\[)[^\]\n])+)\]\]$/);
+
+if (embedLine) { out.push(embedHtml(embedLine[1])); i++; continue; }
 
 if (/^(-{3,}|\*{3,})$/.test(t)) { out.push("<hr>"); i++; continue; }
 
@@ -371,8 +458,9 @@ return out.join("\n");
 }
 
 // The text of a note, as HTML. Set lite to true while writing (see mdLite).
-function markdown(source, lite) {
+function markdown(source, lite, options) {
 mdLite = Boolean(lite);
+mdIds = { used: {}, prefix: options && options.prefix ? options.prefix : "" };
 
 return blockMarkdown(String(source || "").replace(/\r\n?/g, "\n"));
 }

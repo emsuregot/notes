@@ -14,7 +14,6 @@ var fromPath = decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, "").re
 
 if (fromPath === "index" || fromPath === "404" || fromPath === "edit") { fromPath = ""; }
 
-    return (fromHash || fromPath).replace(/[^a-zA-Z0-9_-]/g, "");
     // On /abc123 the id comes from the address; a #something there is only a jump to a heading.
     return (fromPath || fromHash).replace(/[^a-zA-Z0-9_-]/g, "");
 }
@@ -172,12 +171,15 @@ nodes[0].degree += 1;
 return node;
 }
 
-var pattern = /\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
+var pattern = /!?\[\[([^\]|\n]+(?:#[^\]|\n]*)?)(?:\|([^\]\n]*))?\]\]/g;
 var match;
 
 while ((match = pattern.exec(body))) {
-var target = match[1].trim();
-var label = (match[2] || "").trim();
+var part = wikiParse(match[1] + (match[2] !== undefined ? "|" + match[2] : ""));
+var target = part.target;
+var label = part.label;
+
+if (!target) { continue; }
 
 if (/^post:/i.test(target)) {
 add("p:" + target.slice(5), "post", label || target.slice(5), BLOG + "posts/" + encodeURIComponent(target.slice(5)) + ".html");
@@ -210,7 +212,7 @@ Array.prototype.forEach.call(app.querySelectorAll("a[data-note]"), function (lin
 var id = link.getAttribute("data-note");
 
 getText("/n/" + id + ".md").then(function (text) {
-if (link.hasAttribute("data-lazy")) { link.textContent = parseNote(text).meta.title || "Untitled"; }
+if (link.hasAttribute("data-lazy")) { link.textContent = (parseNote(text).meta.title || "Untitled") + (link.getAttribute("data-heading") ? " \u203a " + link.getAttribute("data-heading") : ""); }
 }).catch(function () {
 var span = document.createElement("span");
 
@@ -230,6 +232,9 @@ var used = {};
 if (heads.length < 2) { return ""; }
 
 return '<nav class="note-contents" aria-label="Contents"><h2>Contents</h2><ol>' + heads.map(function (h) {
+// Headings already have their address (md.js), so a [[Note#Heading]] link keeps working.
+if (h.id) { used[h.id] = true; return '<li class="' + (h.tagName === "H3" ? "sub" : "") + '"><a href="#' + esc(h.id) + '">' + esc(h.textContent) + "</a></li>"; }
+
 var base = slugOf(h.textContent), id = base, n = 2;
 
 while (used[id] || document.getElementById(id)) { id = base + "-" + n; n += 1; }
@@ -239,6 +244,93 @@ h.id = id;
 
 return '<li class="' + (h.tagName === "H3" ? "sub" : "") + '"><a href="#' + esc(id) + '">' + esc(h.textContent) + "</a></li>";
 }).join("") + "</ol></nav>";
+}
+
+/* ---------- ![[Note]] and ![[Note#Heading]]: other articles drawn inside this one ---------- */
+
+var blogPosts = null;
+
+// The blog's posts, for ![[post:address]].
+function loadPosts() {
+if (!blogPosts) {
+blogPosts = fetch(BLOG + "posts.js").then(function (r) { return r.ok ? r.text() : ""; }).then(function (text) {
+try { return text ? (new Function(text + "\n;return posts;"))() : []; } catch (error) { return []; }
+}).catch(function () { return []; });
+}
+
+return blogPosts;
+}
+
+// An article is never drawn inside itself, and nesting stops after three levels.
+function hydrateEmbeds(root, chain) {
+Array.prototype.forEach.call(root.querySelectorAll(".embed-pending"), function (box) {
+var key = box.getAttribute("data-embed"), heading = box.getAttribute("data-heading") || "";
+var kind = key.split(":")[0], eid = key.slice(kind.length + 1);
+var path = box.getAttribute("data-chain") ? box.getAttribute("data-chain").split(",") : chain;
+
+box.classList.remove("embed-pending");
+box.removeAttribute("data-chain");
+
+if (path.indexOf(key) !== -1 || path.length > 3) {
+box.classList.add("embed-loop");
+box.insertAdjacentHTML("beforeend", '<p class="embed-note">Already shown above, so it isn\'t repeated here.</p>');
+return;
+}
+
+function draw(title, text) {
+var head = box.querySelector(".embed-head a");
+
+if (head && title) { head.textContent = title + (heading ? " \u203a " + heading : ""); }
+
+if (heading) { text = markdownSection(text, heading); }
+
+if (text === null) { box.insertAdjacentHTML("beforeend", '<p class="embed-note">There is no heading called \u201c' + esc(heading) + "\u201d.</p>"); return; }
+
+var inner = document.createElement("div");
+
+inner.className = "embed-body";
+inner.innerHTML = markdown(text, false, { prefix: "e" + path.length + "-" + eid + "-" });
+box.appendChild(inner);
+
+Array.prototype.forEach.call(inner.querySelectorAll(".embed-pending"), function (nested) { nested.setAttribute("data-chain", path.concat(key).join(",")); });
+hydrateEmbeds(inner, path.concat(key));
+}
+
+if (kind === "post") {
+loadPosts().then(function (list) {
+var post = list.filter(function (p) { return p.slug === eid; })[0];
+
+if (post) { draw(post.title, post.body || ""); } else { box.insertAdjacentHTML("beforeend", '<p class="embed-note">This post could not be found.</p>'); }
+});
+return;
+}
+
+getText("/n/" + eid + ".md").then(function (text) {
+var other = parseNote(text);
+
+draw(other.meta.title || "Untitled", other.body);
+}).catch(function () { box.insertAdjacentHTML("beforeend", '<p class="embed-note">This note could not be loaded.</p>'); });
+});
+}
+
+// [[#Heading]] scrolls inside the note without touching the address.
+document.addEventListener("click", function (event) {
+var link = event.target.closest ? event.target.closest("a[data-jump]") : null;
+
+if (!link) { return; }
+
+var target = document.getElementById(link.getAttribute("data-jump"));
+
+if (target) { event.preventDefault(); target.scrollIntoView({ block: "start", behavior: "smooth" }); }
+});
+
+// Opened as notes.jeffnet.blog/abc123#heading: go to that heading once the note is drawn.
+function jumpToHeading() {
+var hash = decodeURIComponent(location.hash.replace(/^#/, ""));
+
+if (hash && !/^folder-/.test(hash) && location.pathname.replace(/^\/+|\/+$/g, "") && document.getElementById(hash)) {
+document.getElementById(hash).scrollIntoView({ block: "start" });
+}
 }
 
 function showNote(id) {
@@ -254,6 +346,8 @@ app.innerHTML = '<div class="note-layout"><div class="note-main"><p class="crumb
 noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body }) +
 '</div><aside class="note-side"></aside></div>';
 markMissing();
+hydrateEmbeds(app.querySelector(".note-main"), ["note:" + id]);
+setTimeout(jumpToHeading, 350);
 
 var side = app.querySelector(".note-side");
 

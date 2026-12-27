@@ -220,3 +220,17 @@ body:not(.has-side) .note-layout { display: block; }
 /* Headings in Noto Serif Condensed; text in Inter (set on body above). --tracking: change one number to tune. */
 h1, h2, h3, .note-title { font-family: "Noto Serif", Georgia, serif; font-stretch: 75%; font-variation-settings: "wdth" 75; font-weight: 400; letter-spacing: -.01em; }
 .crumbs, .crumbs a, .folder-name, .note-date, .foot, .code-lang, .code-block pre, code { letter-spacing: 0; }
+
+/* Wiki-links: headings, embeds */
+.wiki-ambiguous { border-bottom-style: dotted; }
+a.wiki-jump { color: var(--accent); }
+.embed { margin: 1.6em 0; padding: 0 0 0 18px; border-left: 2px solid var(--border); }
+.embed-head { margin: 0 0 8px; font: 400 .78rem var(--font-mono); letter-spacing: 0; text-transform: lowercase; }
+.embed-head a { color: var(--muted); text-decoration: none; }
+.embed-head a:hover { color: var(--accent); }
+.embed-body > :first-child { margin-top: 0; }
+.embed-body > :last-child { margin-bottom: 0; }
+.embed-body h2, .embed-body h3 { font-size: 1.1rem; }
+.embed-note { margin: 0; color: var(--muted); font-size: .9375rem; }
+.embed-missing { border-left-color: #c9a227; }
+.note-main h2, .note-main h3, .embed h2, .embed h3 { scroll-margin-top: 24px; }
