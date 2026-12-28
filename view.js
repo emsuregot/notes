@@ -991,3 +991,35 @@ return { close: close };
 
 show();
 })();
+
+/* "##" headings in a note get a link button while the pointer is on them. Clicking copies that section's address. */
+(function () {
+var ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>';
+var HEADS = ".note-main h2, .note-main h3";
+
+function wanted(h) { return h && h.id && !h.classList.contains("comments-title") && !h.closest(".embed, .comments"); }
+
+document.addEventListener("mouseover", function (event) {
+var h = event.target.closest ? event.target.closest(HEADS) : null;
+
+if (!wanted(h) || h.querySelector(".h-link")) { return; }
+
+h.insertAdjacentHTML("beforeend", '<button type="button" class="h-link" aria-label="Copy link to this section" title="Copy link to this section">' + ICON + "</button>");
+});
+
+document.addEventListener("click", function (event) {
+var button = event.target.closest ? event.target.closest(".note-main .h-link") : null;
+
+if (!button) { return; }
+
+var id = location.pathname.replace(/^\/+|\/+$/g, "").replace(/\.html$/, "") || location.hash.replace(/^#\/?/, "");
+var address = location.origin + "/" + id + "#" + encodeURIComponent(button.parentElement.id);
+
+if (!navigator.clipboard) { prompt("Copy this link:", address); return; }
+
+navigator.clipboard.writeText(address).then(function () {
+button.classList.add("is-done");
+setTimeout(function () { button.classList.remove("is-done"); }, 1600);
+}, function () { prompt("Copy this link:", address); });
+});
+})();

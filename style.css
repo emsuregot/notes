@@ -319,3 +319,11 @@ img.is-loading { min-height: 180px; width: 100%; border-radius: 6px; background:
 .note-side .lg-tools button { min-width: 18px; padding: 0 3px; }
 .note-left .note-contents:last-child, .note-left .side-block:last-child { margin-bottom: 0; }
 .note-left .note-contents:not(:last-child) { margin-bottom: 28px; }
+
+/* A small link button that appears beside a heading while the pointer is on it */
+.h-link { position: absolute; display: inline-grid; place-items: center; width: 30px; height: 30px; margin: -3px 0 0 10px; padding: 0; border: 0; border-radius: 6px; background: var(--border); color: var(--muted); opacity: 0; cursor: pointer; vertical-align: middle; transition: opacity .15s ease; }
+.h-link svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+h2:hover > .h-link, h3:hover > .h-link, .h-link:focus-visible, .h-link.is-done { opacity: 1; }
+.h-link:hover, .h-link.is-done { color: var(--accent); }
+.h-link.is-done::after { content: "Copied"; position: absolute; left: calc(100% + 6px); font: .72rem var(--font-mono, monospace); letter-spacing: 0; font-style: normal; white-space: nowrap; }
+@media print { .h-link { display: none; } }
