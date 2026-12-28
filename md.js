@@ -519,7 +519,7 @@ return rows ? '<dl class="props">' + rows + "</dl>" : "";
 
 // For notes that are not in the index: the custom "name: value" lines of the file itself.
 function fileProps(meta) {
-var known = ["title", "date", "updated", "tags", "aliases", "folder", "time", "maturity", "type", "cover", "excerpt", "template"];
+var known = ["title", "date", "updated", "tags", "aliases", "folder", "time", "maturity", "type", "cover", "excerpt", "template", "category", "theme"];
 var out = {};
 
 Object.keys(meta).forEach(function (key) {
@@ -535,9 +535,25 @@ out[key] = value === "true" ? true : value === "false" ? false : value;
 return out;
 }
 
+// Tags are written as ["a", "b"] or a, b.
+function noteTagList(value) {
+if (Array.isArray(value)) { return value; }
+
+var text = String(value || "").trim();
+
+if (/^\[.*\]$/.test(text)) { try { return JSON.parse(text); } catch (error) { text = text.slice(1, -1); } }
+
+return text.split(",").map(function (tag) { return tag.trim().replace(/^"|"$/g, ""); }).filter(Boolean);
+}
+
+// The same header a blog post has: date, reading time, tags, then the cover picture.
 function noteHtml(note, lite) {
+var words = String(note.body || "").trim().split(/\s+/).filter(Boolean).length;
+var line = [noteStamp(note.date, note.time), words < 30 ? "" : Math.max(1, Math.round(words / 200)) + " min read", noteTagList(note.tags).join(", ")].filter(Boolean).join(" \u00b7 ");
+
 return "<h1>" + esc(note.title || "Untitled") + "</h1>" +
-'<p class="meta">' + esc(noteStamp(note.date, note.time)) + "</p>" +
+'<p class="meta">' + esc(line) + "</p>" +
+(note.cover ? '<figure class="cover">' + imageHtml(note.title || "", note.cover) + "</figure>" : "") +
 propsTable(note.props) +
 markdown(note.body, lite);
 }
@@ -665,4 +681,59 @@ fallback();
   }, true);
 
   window.addEventListener("hashchange", close);
+})();
+
+/* While a picture or a YouTube video is still on its way, show that something is coming. */
+(function () {
+  if (typeof MutationObserver === "undefined") { return; }
+
+  function done(box, timer) {
+    clearTimeout(timer);
+    box.classList.remove("is-loading");
+  }
+
+  function picture(img) {
+    if (img.dataset.watched || img.complete || img.hasAttribute("width") || img.classList.contains("web-button") || !img.getAttribute("src") || !img.closest("main, .preview, .article")) { return; }
+
+    img.dataset.watched = "1";
+    img.classList.add("is-loading");
+
+    const end = function () { done(img); };
+
+    img.addEventListener("load", end, { once: true });
+    img.addEventListener("error", end, { once: true });
+  }
+
+  function video(frame) {
+    const holder = frame.parentElement;
+    const id = (frame.getAttribute("src") || "").match(/\/embed\/([A-Za-z0-9_-]{11})/);
+
+    if (frame.dataset.watched || !holder) { return; }
+
+    frame.dataset.watched = "1";
+
+    // The video's own thumbnail stands in until the player has arrived.
+    if (id) { holder.style.backgroundImage = 'url("https://i.ytimg.com/vi/' + id[1] + '/hqdefault.jpg")'; }
+
+    holder.classList.add("is-loading");
+
+    const timer = setTimeout(function () { done(holder); }, 15000);
+
+    frame.addEventListener("load", function () { done(holder, timer); }, { once: true });
+  }
+
+  function look(node) {
+    if (node.nodeType !== 1) { return; }
+    if (node.matches("img")) { picture(node); }
+    if (node.matches(".video-frame iframe")) { video(node); }
+
+    Array.prototype.forEach.call(node.querySelectorAll("img"), picture);
+    Array.prototype.forEach.call(node.querySelectorAll(".video-frame iframe"), video);
+  }
+
+  new MutationObserver(function (changes) {
+    changes.forEach(function (change) { Array.prototype.forEach.call(change.addedNodes, look); });
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
+  look(document.documentElement);
 })();

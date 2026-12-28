@@ -303,6 +303,7 @@ box.addEventListener("change", apply);
 /* ---------- The index ---------- */
 
 function showHome() {
+noteTheme("");
 document.title = "Notes";
 document.body.classList.remove("has-side");
 
@@ -567,17 +568,53 @@ document.getElementById(hash).scrollIntoView({ block: "start" });
 }
 }
 
+// A note can have its own colours and fonts, like a post. Call with nothing to go back to the usual look.
+function noteTheme(packed) {
+var style = document.getElementById("note-theme");
+var fonts = document.getElementById("note-theme-fonts");
+var data = null;
+
+if (style) { style.remove(); }
+if (fonts) { fonts.remove(); }
+
+try { data = packed ? JSON.parse(decodeURIComponent(packed)) : null; } catch (error) { data = null; }
+
+if (!data || !data.css) { return; }
+
+var css = String(data.css).replace(/<|@import[^;]*;?/g, "");
+var dark = css.match(/:root\[data-theme="dark"\]\s*\{([^}]*)\}/);
+
+css = css.replace(/:root/g, "html:root");
+if (dark) { css += '@media (prefers-color-scheme: dark){html:root:not([data-theme="light"]){' + dark[1] + "}}"; }
+
+style = document.createElement("style");
+style.id = "note-theme";
+// The sheet behind the text takes the theme's background too.
+style.textContent = css + "body{--card-tint:transparent}";
+document.head.appendChild(style);
+
+if (/^https:\/\/fonts\.googleapis\.com\//.test(data.fonts || "")) {
+fonts = document.createElement("link");
+fonts.id = "note-theme-fonts";
+fonts.rel = "stylesheet";
+fonts.href = data.fonts;
+document.head.appendChild(fonts);
+}
+}
+
 function showNote(id) {
 Promise.all([getText("/n/" + id + ".md"), getIndex()]).then(function (got) {
 var note = parseNote(got[0]);
 var index = got[1];
 var folder = note.meta.folder || "";
 
+noteTheme(note.meta.theme);
+
 document.title = note.meta.title || "Untitled";
 document.body.classList.add("has-side");
 app.innerHTML = '<div class="note-layout"><div class="note-main"><p class="crumbs"><a href="/">Notes</a>' +
 (folder ? ' <span>/</span> <a href="/#folder-' + esc(slugOf(folder)) + '">' + esc(folder) + "</a>" : "") + "</p>" +
-noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body, props: (index.filter(function (n) { return n.id === id; })[0] || {}).props || fileProps(note.meta) }) +
+noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body, tags: note.meta.tags, cover: note.meta.cover, props: (index.filter(function (n) { return n.id === id; })[0] || {}).props || fileProps(note.meta) }) +
 '</div><aside class="note-side"></aside></div>';
 markMissing();
 hydrateEmbeds(app.querySelector(".note-main"), ["note:" + id]);
