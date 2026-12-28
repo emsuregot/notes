@@ -461,7 +461,7 @@ link.replaceWith(span);
 
 // The headings of a note, as a short list to jump around the page.
 function contentsHtml(main) {
-var heads = Array.prototype.slice.call(main.querySelectorAll("h2, h3"));
+var heads = Array.prototype.slice.call(main.querySelectorAll("h2:not(.comments-title), h3"));
 var used = {};
 
 if (heads.length < 2) { return ""; }
@@ -602,36 +602,167 @@ document.head.appendChild(fonts);
 }
 }
 
+/* ---------- Under a note: share and comments. Beside it: links and the other notes. ---------- */
+
+// The same discussions as the blog (these values are public). Only listed notes get comments:
+// a thread is visible on GitHub, so one for an unlisted note would give its address away.
+var COMMENTS = { repo: "emsuregot/blogs", repoId: "R_kgDOV_Un6w", category: "Announcements", categoryId: "DIC_kwDOV_Un684DMXQv", reactions: true };
+
+function shareHtml(id, title) {
+var url = location.origin + "/" + id;
+var x = "https://x.com/intent/post?text=" + encodeURIComponent(title) + "&url=" + encodeURIComponent(url);
+var whatsapp = "https://wa.me/?text=" + encodeURIComponent(title + " " + url);
+
+return '<div class="share" role="group" aria-label="Share this note" data-url="' + esc(url) + '" data-title="' + esc(title) + '">' +
+'<span class="share-label">Share</span><button type="button" class="share-copy">Copy link</button>' +
+'<a href="' + esc(x) + '" target="_blank" rel="noopener noreferrer">X</a>' +
+'<a href="' + esc(whatsapp) + '" target="_blank" rel="noopener noreferrer">WhatsApp</a>' +
+(navigator.share ? '<button type="button" class="share-more">More\u2026</button>' : "") + "</div>";
+}
+
+function copyText(text) {
+if (navigator.clipboard && navigator.clipboard.writeText) {
+return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; });
+}
+
+return Promise.resolve(false);
+}
+
+document.addEventListener("click", function (event) {
+var button = event.target.closest ? event.target.closest(".share-copy, .share-more") : null;
+
+if (!button) { return; }
+
+var box = button.parentElement;
+var url = box.getAttribute("data-url");
+
+if (button.classList.contains("share-more")) {
+navigator.share({ title: box.getAttribute("data-title"), url: url }).catch(function () { /* the share sheet was closed */ });
+return;
+}
+
+copyText(url).then(function (ok) {
+button.textContent = ok ? "Link copied" : "Copy failed";
+setTimeout(function () { button.textContent = "Copy link"; }, 1800);
+});
+});
+
+function commentsTheme() {
+var set = document.documentElement.getAttribute("data-theme");
+var dark = set ? set === "dark" : !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+
+return dark ? "noborder_dark" : "noborder_light";
+}
+
+function syncCommentsTheme() {
+var frame = document.querySelector("iframe.giscus-frame");
+
+if (frame && frame.contentWindow) {
+frame.contentWindow.postMessage({ giscus: { setConfig: { theme: commentsTheme() } } }, "https://giscus.app");
+}
+}
+
+new MutationObserver(syncCommentsTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+if (window.matchMedia) {
+var darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+if (darkQuery.addEventListener) { darkQuery.addEventListener("change", syncCommentsTheme); }
+}
+
+function loadComments(box, id) {
+var script = document.createElement("script");
+var attributes = {
+"data-repo": COMMENTS.repo, "data-repo-id": COMMENTS.repoId, "data-category": COMMENTS.category, "data-category-id": COMMENTS.categoryId,
+"data-mapping": "specific", "data-term": "notes/" + id, "data-strict": "1", "data-reactions-enabled": COMMENTS.reactions ? "1" : "0",
+"data-emit-metadata": "0", "data-input-position": "top", "data-theme": commentsTheme(), "data-lang": "en", "data-loading": "lazy"
+};
+
+script.src = "https://giscus.app/client.js";
+script.async = true;
+script.crossOrigin = "anonymous";
+Object.keys(attributes).forEach(function (name) { script.setAttribute(name, attributes[name]); });
+box.appendChild(script);
+}
+
+function sideList(label, className, notes) {
+if (!notes.length) { return ""; }
+
+return '<nav class="side-block ' + className + '" aria-label="' + label + '"><h2>' + label + "</h2><ul>" + notes.map(function (n) {
+return '<li><a href="/' + esc(n.id) + '">' + esc(n.title || "Untitled") + "</a></li>";
+}).join("") + "</ul></nav>";
+}
+
+// Every listed note, by folder, with this one marked.
+function libraryHtml(index, id) {
+var folders = {};
+
+index.slice().sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); }).forEach(function (n) {
+if (n.folder) { (folders[n.folder] = folders[n.folder] || []).push(n); }
+});
+
+var names = Object.keys(folders).sort(function (a, b) { return a.localeCompare(b); });
+var all = index.length <= 40;
+
+if (!names.length) { return ""; }
+
+return '<nav class="side-block side-library" aria-label="Library"><h2>library</h2>' + names.map(function (name) {
+var open = all || folders[name].some(function (n) { return n.id === id; });
+
+return "<details" + (open ? " open" : "") + "><summary>" + esc(name) + "</summary><ul>" + folders[name].map(function (n) {
+return "<li" + (n.id === id ? ' class="is-current"' : "") + '><a href="/' + esc(n.id) + '"' + (n.id === id ? ' aria-current="page"' : "") + ">" + esc(n.title || "Untitled") + "</a></li>";
+}).join("") + "</ul></details>";
+}).join("") + '<p class="side-more"><a href="/">All notes</a> <a href="' + BLOG + '">Blog</a></p></nav>';
+}
+
 function showNote(id) {
 Promise.all([getText("/n/" + id + ".md"), getIndex()]).then(function (got) {
 var note = parseNote(got[0]);
 var index = got[1];
 var folder = note.meta.folder || "";
+var listed = index.filter(function (n) { return n.id === id; })[0];
 
 noteTheme(note.meta.theme);
 
 document.title = note.meta.title || "Untitled";
 document.body.classList.add("has-side");
-app.innerHTML = '<div class="note-layout"><div class="note-main"><p class="crumbs"><a href="/">Notes</a>' +
+app.innerHTML = '<div class="note-layout"><aside class="note-left"></aside><div class="note-main"><p class="crumbs"><a href="/">Notes</a>' +
 (folder ? ' <span>/</span> <a href="/#folder-' + esc(slugOf(folder)) + '">' + esc(folder) + "</a>" : "") + "</p>" +
-noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body, tags: note.meta.tags, cover: note.meta.cover, props: (index.filter(function (n) { return n.id === id; })[0] || {}).props || fileProps(note.meta) }) +
+noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body, tags: note.meta.tags, cover: note.meta.cover, props: (listed || {}).props || fileProps(note.meta) }) +
+shareHtml(id, note.meta.title || "Untitled") +
+(listed ? '<section class="comments" aria-label="Comments"><h2 class="comments-title">Comments</h2><div class="comments-box"></div></section>' : "") +
 '</div><aside class="note-side"></aside></div>';
 markMissing();
 hydrateEmbeds(app.querySelector(".note-main"), ["note:" + id]);
 setTimeout(jumpToHeading, 350);
 
 var side = app.querySelector(".note-side");
+var left = app.querySelector(".note-left");
+var box = app.querySelector(".comments-box");
 
-side.innerHTML = contentsHtml(app.querySelector(".note-main"));
+left.innerHTML = contentsHtml(app.querySelector(".note-main"));
+
+if (box) { loadComments(box, id); }
 
 var graph = connectionsOf(id, note.meta.title, note.body, index);
+var linking = index.filter(function (n) { return n.id !== id && (n.links || []).indexOf(id) !== -1; });
+
+left.insertAdjacentHTML("beforeend", sideList("linked from", "side-linked", linking));
 
 Promise.all(graph.jobs).then(function () {
+if (!side.isConnected) { return; }
+
 if (graph.nodes.length > 1) {
 localGraph(side, id, note.meta.title, graph, index);
 }
 
-if (!side.children.length) { side.remove(); document.body.classList.remove("has-side"); }
+side.insertAdjacentHTML("beforeend", libraryHtml(index, id));
+
+if (!side.children.length && !left.children.length) {
+side.remove();
+left.remove();
+document.body.classList.remove("has-side");
+}
 });
 }).catch(function () { message("This note does not exist, or the link is wrong."); });
 }
