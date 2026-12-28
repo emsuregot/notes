@@ -263,3 +263,14 @@ a.wiki-jump { color: var(--accent); }
 .local-graph.is-full .lg-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .local-graph.is-full .lg-canvas { flex: 1; height: auto; min-height: 0; touch-action: none; }
 body.lg-open { overflow: hidden; }
+
+/* ---- templates: properties table and index filter ---- */
+.props { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 18px; margin: -18px 0 32px; padding: 10px 0; border-top: 1px solid rgba(128,128,128,.3); border-bottom: 1px solid rgba(128,128,128,.3); }
+.props div { min-width: 0; }
+.props dt { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.props dd { margin: 0; overflow-wrap: anywhere; font-size: .92rem; }
+.note-filter { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
+.note-filter input, .note-filter select { font: inherit; font-size: .9rem; color: inherit; background: transparent; border: 1px solid rgba(128,128,128,.4); border-radius: 6px; padding: 6px 10px; }
+.note-filter input { flex: 1 1 220px; min-width: 0; }
+.nf-count { flex-basis: 100%; margin: 0; font-size: .85rem; color: var(--muted); }
+.folders li[hidden], .folder[hidden] { display: none; }

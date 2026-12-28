@@ -235,6 +235,71 @@ render();
 }
 
 
+/* ---------- Filtering the index ---------- */
+
+function noteMatches(note, query) {
+var said = function (v) { return (v === true ? "yes true" : v === false ? "no false" : Array.isArray(v) ? v.join(" ") : String(v)).toLowerCase(); };
+var props = note.props || {};
+var hay = [note.title, (note.aliases || []).join(" "), (note.tags || []).join(" "), note.folder, note.text, Object.keys(props).map(function (k) { return said(props[k]); }).join(" ")].join("\n").toLowerCase();
+
+return (query.toLowerCase().match(/-?(?:[a-z][a-z0-9_]*:)?(?:"[^"]*"|[^\s"]+)/g) || []).every(function (piece) {
+var negative = piece.charAt(0) === "-";
+var parts = piece.replace(/^-/, "").match(/^(?:([a-z][a-z0-9_]*):)?([\s\S]*)$/);
+var field = parts[1] || "";
+var value = parts[2].replace(/"/g, "");
+var ok;
+
+if (!value) { return true; }
+
+if (field === "tag") { ok = (note.tags || []).some(function (t) { t = String(t).toLowerCase(); return t === value || t.indexOf(value + "/") === 0; }); }
+else if (field === "template") { ok = note.template === value; }
+else if (field === "maturity") { ok = note.maturity === value; }
+else if (field === "folder") { ok = String(note.folder || "").toLowerCase().indexOf(value) !== -1; }
+else if (field && props[field] !== undefined) { ok = typeof props[field] === "number" ? String(props[field]) === value : said(props[field]).indexOf(value) !== -1; }
+else { ok = hay.indexOf(field ? field + ":" + value : value) !== -1; }
+
+return ok !== negative;
+});
+}
+
+function wireFilter(notes) {
+var box = app.querySelector(".note-filter");
+
+if (!box) { return; }
+
+var byId = {};
+
+notes.forEach(function (n) { byId[n.id] = n; });
+
+var apply = function () {
+var select = box.querySelector(".nf-template");
+var query = box.querySelector(".nf-text").value + (select && select.value ? " template:" + select.value : "");
+var active = query.trim() !== "";
+var total = 0;
+
+Array.prototype.forEach.call(app.querySelectorAll(".folder"), function (folder) {
+var shown = 0;
+
+Array.prototype.forEach.call(folder.querySelectorAll("li"), function (li) {
+var id = decodeURIComponent(li.querySelector("a").getAttribute("href").slice(1));
+var ok = !active || noteMatches(byId[id] || {}, query);
+
+li.hidden = !ok;
+if (ok) { shown += 1; }
+});
+
+folder.hidden = !shown;
+if (active && shown) { folder.open = true; }
+total += shown;
+});
+
+box.querySelector(".nf-count").textContent = active ? total + (total === 1 ? " note" : " notes") : "";
+};
+
+box.addEventListener("input", apply);
+box.addEventListener("change", apply);
+}
+
 /* ---------- The index ---------- */
 
 function showHome() {
@@ -260,6 +325,14 @@ notes.forEach(function (note) { (folders[note.folder] = folders[note.folder] || 
 
 var names = Object.keys(folders).sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
 
+if (notes.length > 1) {
+var templates = notes.map(function (n) { return n.template; }).filter(function (t, i, all) { return t && all.indexOf(t) === i; }).sort();
+
+html += '<div class="note-filter"><input type="search" class="nf-text" placeholder="Filter notes: words, tag: template: author:" aria-label="Filter notes" autocomplete="off">' +
+(templates.length ? '<select class="nf-template" aria-label="Template"><option value="">Any template</option>' + templates.map(function (t) { return '<option value="' + esc(t) + '">' + esc(/^t-/.test(t) ? "custom " + t.slice(-4) : t) + "</option>"; }).join("") + "</select>" : "") +
+'<p class="nf-count" aria-live="polite"></p></div>';
+}
+
 html += '<div class="folders">' + names.map(function (name) {
 var list = folders[name].slice().sort(function (a, b) { return stamp(b) < stamp(a) ? -1 : stamp(b) > stamp(a) ? 1 : 0; });
 
@@ -272,6 +345,7 @@ return '<li><a href="/' + esc(note.id) + '">' + esc(note.title || "Untitled") + 
 }).join("") + "</div>";
 
 app.innerHTML = html;
+wireFilter(notes);
 
 var wanted = document.getElementById(location.hash.replace(/^#/, ""));
 
@@ -503,7 +577,7 @@ document.title = note.meta.title || "Untitled";
 document.body.classList.add("has-side");
 app.innerHTML = '<div class="note-layout"><div class="note-main"><p class="crumbs"><a href="/">Notes</a>' +
 (folder ? ' <span>/</span> <a href="/#folder-' + esc(slugOf(folder)) + '">' + esc(folder) + "</a>" : "") + "</p>" +
-noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body }) +
+noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body, props: (index.filter(function (n) { return n.id === id; })[0] || {}).props || fileProps(note.meta) }) +
 '</div><aside class="note-side"></aside></div>';
 markMissing();
 hydrateEmbeds(app.querySelector(".note-main"), ["note:" + id]);

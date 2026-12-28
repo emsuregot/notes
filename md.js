@@ -501,9 +501,44 @@ if (!isNaN(t.getTime())) { text += ", " + t.toLocaleTimeString("en-IN", { hour: 
 return text;
 }
 
+// The properties of a templated note, as a small table under its date.
+function propsTable(props) {
+var rows = Object.keys(props || {}).map(function (key) {
+var value = props[key];
+
+if (value === "" || value === null || value === undefined || (value && value.raw)) { return ""; }
+
+var text = Array.isArray(value) ? value.join(", ") : value === true ? "yes" : value === false ? "no" : String(value);
+var html = /^\[\[[^\]]+\]\]$/.test(text) ? inline(text) : /^https?:\/\/\S+$/.test(text) ? linkHtml(text.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""), text) : esc(text);
+
+return "<div><dt>" + esc(key.replace(/_/g, " ")) + "</dt><dd>" + html + "</dd></div>";
+}).join("");
+
+return rows ? '<dl class="props">' + rows + "</dl>" : "";
+}
+
+// For notes that are not in the index: the custom "name: value" lines of the file itself.
+function fileProps(meta) {
+var known = ["title", "date", "updated", "tags", "aliases", "folder", "time", "maturity", "type", "cover", "excerpt", "template"];
+var out = {};
+
+Object.keys(meta).forEach(function (key) {
+var value = meta[key];
+
+if (known.indexOf(key) !== -1 || !value) { return; }
+
+if (/^\[".*"\]$|^\[\]$/.test(value)) { try { value = JSON.parse(value); } catch (error) { /* shown as written */ } }
+
+out[key] = value === "true" ? true : value === "false" ? false : value;
+});
+
+return out;
+}
+
 function noteHtml(note, lite) {
 return "<h1>" + esc(note.title || "Untitled") + "</h1>" +
 '<p class="meta">' + esc(noteStamp(note.date, note.time)) + "</p>" +
+propsTable(note.props) +
 markdown(note.body, lite);
 }
 
