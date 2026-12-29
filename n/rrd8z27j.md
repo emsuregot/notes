@@ -2,6 +2,7 @@
 title: "Yasb configurator dashboard"
 date: 2026-12-30
 tags: ["setup/yasb"]
+folder: "tech/setup"
 time: "00:26"
 type: "note"
 ---
