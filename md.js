@@ -75,14 +75,14 @@ function wikiHtml(raw) {
 
   // [[#Heading]]: a jump inside this note.
   if (!part.target && part.heading) {
-    return '<a class="wikilink wiki-jump" href="#' + esc(slugify(part.heading)) + '" data-jump="' + esc(slugify(part.heading)) + '">' + esc(part.label || part.heading) + "</a>";
+    return '<a class="wikilink wiki-jump" href="#' + esc(jnJump(part.heading)) + '" data-jump="' + esc(jnJump(part.heading)) + '">' + esc(part.label || part.heading) + "</a>";
   }
 
   // [[post:address|words]] is a link to a post on the blog.
   if (/^post:/i.test(part.target)) {
     var slug = part.target.slice(5).replace(/[^a-zA-Z0-9-]/g, "");
 
-    return linkHtml(part.label || slug, BLOG_SITE + "posts/" + slug + ".html" + (part.heading ? "#" + slugify(part.heading) : ""));
+    return linkHtml(part.label || slug, BLOG_SITE + "posts/" + slug + ".html" + (part.heading ? "#" + jnJump(part.heading) : ""));
   }
 
   var found = typeof window.noteResolver === "function" ? window.noteResolver(part.target) : undefined;
@@ -93,7 +93,7 @@ function wikiHtml(raw) {
 
   var id = found ? found.id : part.target.replace(/[^a-zA-Z0-9_-]/g, "");
   var words = part.label || (found ? found.title + (part.heading ? " \u203a " + part.heading : "") : "");
-  var href = part.heading ? "/" + id + "#" + slugify(part.heading) : "/#" + id;
+  var href = part.heading ? "/" + id + "#" + jnJump(part.heading) : "/#" + id;
 
   return '<a class="wikilink link-in" href="' + esc(href) + '" data-note="' + esc(id) + '"' + (part.heading ? ' data-heading="' + esc(part.heading) + '"' : "") + (words ? "" : ' data-lazy="1"') + ">" + esc(words || id) + "</a>";
 }
@@ -113,8 +113,51 @@ function headingId(markup) {
 }
 
 // The part of a text under one heading, up to the next heading of the same or a higher level.
+// JEFFNET Group 5. A block ID belongs to the preceding Markdown paragraph.
+function jnJump(h){return /^\^[a-zA-Z0-9-]+$/.test(h)?"jn-block-"+h.slice(1).toLowerCase():slugify(h);}
+function jnBlocks(lines) {
+  const anchors = new Map(), blocks = new Map();
+  let fenced=false, start=0;
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i];
+    if(/^\s*(```|~~~)/.test(line)){ fenced=!fenced;start=i+1;continue; }
+    if(fenced)continue;
+    const match=line.match(/(?:^|[ \t]+)\^([a-zA-Z0-9-]+)\s*$/);
+    if(!match)continue;
+    const id=match[1].toLowerCase();
+    let end=i;
+    const stripped=line.slice(0,match.index);
+    if(!stripped.trim())while(end>=start && (end===i || !lines[end].trim()))end--;
+    if(end<start || blocks.has(id))continue;
+    let first=end;
+    while(first>start && lines[first-1].trim() && !/^\s*#{1,6}\s/.test(lines[first-1]) && !/^\s*#{1,6}\s/.test(lines[first]))first--;
+    lines[i]=stripped;
+    anchors.set(first,id);blocks.set(id,lines.slice(first,end+1).join("\n").trim());
+    start=i+1;
+  }
+  return {anchors,blocks};
+}
+function jnFile(line){
+  const match=line.match(/^\[([^\]\n]*)\]\((https:\/\/jeffnet\.blog\/attachments\/[a-f0-9]{64}\.(pdf|mp3|wav|ogg|m4a|mp4|webm)(?:#page=\d+)?)\)$/i);
+  if(!match)return "";
+  const url=esc(match[2]), name=esc(match[1]||"Open attachment"), ext=match[3].toLowerCase();
+  const tag=ext==="pdf"?"iframe":/^(mp4|webm)$/.test(ext)?"video":"audio";
+  const attrs=tag==="iframe"?' loading="lazy" title="'+name+'"':' controls preload="metadata"';
+  return '<figure class="jn-file"><'+tag+attrs+' src="'+url+'"></'+tag+'><figcaption><a href="'+url+'">'+name+'</a></figcaption></figure>';
+}
+function jnCallout(lines,i){
+  const h=lines[i].match(/^\s*>\s*\[!([a-zA-Z0-9_-]+)\]([+-]?)[ \t]*(.*)$/);
+  if(!h)return null;
+  const type=h[1].toLowerCase(), title=h[3]||type[0].toUpperCase()+type.slice(1);
+  const content=[];
+  while(++i<lines.length && /^\s*>/.test(lines[i]))content.push(lines[i].replace(/^\s*> ?/,""));
+  const tag=h[2]?"details":"aside",head=h[2]?"summary":"div";
+  return {i,html:'<'+tag+' class="jn-callout jn-'+type+'"'+(h[2]==="+"?" open":"")+'><'+head+' class="jn-caption">'+inline(title)+'</'+head+'>'+blockMarkdown(content.join("\n"))+'</'+tag+'>'};
+}
+
 function markdownSection(body, heading) {
-  var lines = String(body || "").replace(/\r\n?/g, "\n").split("\n"), wanted = slugify(heading), start = -1, level = 0, fenced = false;
+  if(/^\^[a-zA-Z0-9-]+$/.test(heading))return jnBlocks(String(body).replace(/\r/g,"").split("\n")).blocks.get(heading.slice(1).toLowerCase()) || null;
+  var lines = String(body || "").replace(/\r\n?/g, "\n").split("\n"), wanted = jnJump(heading), start = -1, level = 0, fenced = false;
 
   for (var i = 0; i < lines.length; i++) {
     if (/^\s*(```|~~~)/.test(lines[i])) { fenced = !fenced; continue; }
@@ -149,7 +192,7 @@ function embedHtml(raw) {
   var key = (post ? "post:" : "note:") + id;
   var url = post ? BLOG_SITE + "posts/" + id + ".html" : "/" + id;
 
-  return '<div class="embed embed-pending" data-embed="' + esc(key) + '" data-heading="' + esc(part.heading) + '"><div class="embed-head"><a href="' + esc(url + (part.heading ? "#" + slugify(part.heading) : "")) + '">' +
+  return '<div class="embed embed-pending" data-embed="' + esc(key) + '" data-heading="' + esc(part.heading) + '"><div class="embed-head"><a href="' + esc(url + (part.heading ? "#" + jnJump(part.heading) : "")) + '">' +
     esc((found ? found.title : id) + (part.heading ? " \u203a " + part.heading : "")) + "</a></div></div>";
 }
 
@@ -363,10 +406,11 @@ function blockMarkdown(source) {
 var lines = String(source).split("\n"), out = [], i = 0;
 
 function blank(l) { return !l.trim(); }
+const jnParts=jnBlocks(lines),jnMap=jnParts.anchors;
 function special(l) {
 var t = l.trim();
 
-return /^\s*```/.test(l) || /^#{1,4}\s/.test(t) || /^\s*>/.test(l) || /^(-{3,}|\*{3,})$/.test(t) || LIST_ITEM.test(l) || isImageLine(t) || parseVideoLine(t) || /^!\[\[[^\]\n]+\]\]$/.test(t);
+return Boolean(jnFile(t)) || /^!\[\[.+\]\]$/.test(t) || /^\s*```/.test(l) || /^#{1,4}\s/.test(t) || /^\s*>/.test(l) || /^(-{3,}|\*{3,})$/.test(t) || LIST_ITEM.test(l) || isImageLine(t) || parseVideoLine(t) || /^!\[\[[^\]\n]+\]\]$/.test(t);
 }
 
 while (i < lines.length) {
@@ -374,7 +418,21 @@ var line = lines[i], t = line.trim();
 
 if (blank(line)) { i++; continue; }
 
-var fence = line.match(/^(\s*)```\s*([\w+#.-]*)\s*$/);
+if(jnMap.has(i))out.push('<span class="jn-anchor" id="'+mdIds.prefix+'jn-block-'+jnMap.get(i)+'"></span>');
+    const callout=jnCallout(lines,i);
+    if(callout){out.push(callout.html);i=callout.i;continue;}
+    const media=jnFile(t);
+    if(media){out.push(media);i++;continue;}
+    const transclusion=t.match(/^!\[\[([^\]\n]+)\]\]$/);
+    if(transclusion){
+      const ref=wikiParse(transclusion[1]);
+      if(!ref.target && ref.heading.startsWith("^")){
+        const block=jnParts.blocks.get(ref.heading.slice(1).toLowerCase());
+        out.push(block?'<div class="embed"><div class="embed-body">'+blockMarkdown(block)+'</div></div>':'<p class="embed-note">Block unavailable</p>');
+      }else out.push(embedHtml(transclusion[1]));
+      i++;continue;
+    }
+    var fence = line.match(/^(\s*)```\s*([\w+#.-]*)\s*$/);
 
 if (fence) {
 var code = [];
@@ -450,7 +508,7 @@ continue;
 
 var paragraph = [];
 
-while (i < lines.length && !blank(lines[i]) && (paragraph.length === 0 || !special(lines[i]))) { paragraph.push(lines[i].trim()); i++; }
+while (i < lines.length && !blank(lines[i]) && (paragraph.length === 0 || (!jnMap.has(i) && !special(lines[i])))) { paragraph.push(lines[i].trim()); i++; }
 out.push("<p>" + paragraph.map(inline).join("<br>") + "</p>");
 }
 
