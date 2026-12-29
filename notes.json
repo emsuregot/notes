@@ -2,6 +2,41 @@
  "version": 2,
  "notes": [
   {
+   "id": "rrd8z27j",
+   "title": "Yasb configurator dashboard",
+   "aliases": [],
+   "folder": "tech/setup",
+   "tags": [
+    "setup/yasb"
+   ],
+   "maturity": "",
+   "cover": "",
+   "template": "",
+   "props": {},
+   "category": "",
+   "date": "2026-12-30",
+   "updated": "2026-12-30",
+   "excerpt": "It just takes time to configure the Yasb. I built a GUI configuration thing so you just have to choose or drag only—no code involve. I think it's limited for some time, but I will…",
+   "headings": [
+    {
+     "level": 3,
+     "text": "Quick tutorial:"
+    }
+   ],
+   "words": 112,
+   "text": "It just takes time to configure the Yasb. I built a GUI configuration thing so you just have to choose or drag only—no code involve. I think it's limited for some time, but I will probably add more of the customisations later. Again, it's made up of ChatGPT as I received one month of a free trial of the pro, so yes. Quick tutorial: You get one preview of the bar, so anytime you customise something you can preview it, after customising and adding the widgets you want, you just need to click on export zip and within the zip, you will get two files - Link : Visit the dashboard Enjoy.",
+   "links": [],
+   "posts": [
+    "yasb-config-new"
+   ],
+   "quotes": {
+    "yasb-config-new": [
+     "It just takes time to ⟦configure⟧ the Yasb."
+    ]
+   },
+   "url": "https://notes.jeffnet.blog/rrd8z27j"
+  },
+  {
    "id": "zpss4s83",
    "title": "Energy drink",
    "aliases": [],
