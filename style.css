@@ -327,3 +327,18 @@ h2:hover > .h-link, h3:hover > .h-link, .h-link:focus-visible, .h-link.is-done {
 .h-link:hover, .h-link.is-done { color: var(--accent); }
 .h-link.is-done::after { content: "Copied"; position: absolute; left: calc(100% + 6px); font: .72rem var(--font-mono, monospace); letter-spacing: 0; font-style: normal; white-space: nowrap; }
 @media print { .h-link { display: none; } }
+
+.jn-callout{--jn-tone:#5485b8;margin:1.3em 0;padding:.85em 1.1em;border-left:3px solid var(--jn-tone);border-radius:5px;background:color-mix(in srgb,var(--jn-tone) 10%,transparent)}
+.jn-callout:is(.jn-warning,.jn-caution,.jn-attention,.jn-question){--jn-tone:#be892e}
+.jn-callout:is(.jn-success,.jn-check,.jn-tip,.jn-done,.jn-hint){--jn-tone:#4b926e}
+.jn-callout:is(.jn-danger,.jn-error,.jn-failure,.jn-bug){--jn-tone:#cb6054}
+.jn-callout:is(.jn-example,.jn-quote){--jn-tone:#987dc2}
+.jn-caption{font-weight:650;color:color-mix(in srgb,var(--jn-tone) 75%,currentColor)}
+summary.jn-caption{cursor:pointer}
+.jn-callout>:last-child{margin-bottom:0}
+.jn-anchor{display:block;scroll-margin-top:5rem}
+.jn-anchor:target+*{background:color-mix(in srgb,#cdaf54 19%,transparent)}
+.jn-file{margin:1.2em 0}
+.jn-file :is(video,audio,iframe){display:block;width:100%;border:0;border-radius:6px}
+.jn-file iframe{height:65vh}
+.jn-file figcaption{font-size:.86em;margin-top:.45em}
