@@ -2,33 +2,6 @@
  "version": 2,
  "notes": [
   {
-   "id": "t43mvapc",
-   "title": "Productivity",
-   "aliases": [
-    "productivity",
-    "workflow"
-   ],
-   "folder": "personal/workflow",
-   "tags": [
-    "personal/productivity"
-   ],
-   "maturity": "seedling",
-   "cover": "",
-   "template": "",
-   "props": {},
-   "category": "",
-   "date": "2026-12-29",
-   "updated": "2026-12-29",
-   "excerpt": "",
-   "headings": [],
-   "words": 0,
-   "text": "",
-   "links": [],
-   "posts": [],
-   "quotes": {},
-   "url": "https://notes.jeffnet.blog/t43mvapc"
-  },
-  {
    "id": "zpss4s83",
    "title": "Energy drink",
    "aliases": [],
@@ -333,28 +306,6 @@
    "posts": [],
    "quotes": {},
    "url": "https://notes.jeffnet.blog/a6uxqcjh"
-  },
-  {
-   "id": "nv46syg7",
-   "title": "Robert frost was right",
-   "aliases": [],
-   "folder": "personal",
-   "tags": [],
-   "maturity": "",
-   "cover": "",
-   "template": "",
-   "props": {},
-   "category": "",
-   "date": "",
-   "updated": "",
-   "excerpt": "hello world",
-   "headings": [],
-   "words": 2,
-   "text": "hello world",
-   "links": [],
-   "posts": [],
-   "quotes": {},
-   "url": "https://notes.jeffnet.blog/nv46syg7"
   }
  ]
 }
