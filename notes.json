@@ -2,6 +2,33 @@
  "version": 2,
  "notes": [
   {
+   "id": "t43mvapc",
+   "title": "Productivity",
+   "aliases": [
+    "productivity",
+    "workflow"
+   ],
+   "folder": "personal/workflow",
+   "tags": [
+    "personal/productivity"
+   ],
+   "maturity": "seedling",
+   "cover": "",
+   "template": "",
+   "props": {},
+   "category": "",
+   "date": "2026-12-29",
+   "updated": "2026-12-29",
+   "excerpt": "",
+   "headings": [],
+   "words": 0,
+   "text": "",
+   "links": [],
+   "posts": [],
+   "quotes": {},
+   "url": "https://notes.jeffnet.blog/t43mvapc"
+  },
+  {
    "id": "zpss4s83",
    "title": "Energy drink",
    "aliases": [],
@@ -9,6 +36,11 @@
    "tags": [
     "personal/bs"
    ],
+   "maturity": "",
+   "cover": "",
+   "template": "",
+   "props": {},
+   "category": "",
    "date": "2026-12-27",
    "updated": "2026-12-27",
    "excerpt": "I don't think I consumed a lot of energy drinks during the early months of 2024. Somewhere around mid-2024, I started having them occasionally, mostly as a little weekly reward…",
@@ -31,6 +63,11 @@
    "aliases": [],
    "folder": "personal",
    "tags": [],
+   "maturity": "",
+   "cover": "",
+   "template": "",
+   "props": {},
+   "category": "",
    "date": "2026-12-24",
    "updated": "2026-12-24",
    "excerpt": "Went to touch the grass Photos I took on 26 dec 2026 doomsday - damnday",
@@ -67,6 +104,11 @@
    "aliases": [],
    "folder": "guide",
    "tags": [],
+   "maturity": "",
+   "cover": "",
+   "template": "",
+   "props": {},
+   "category": "",
    "date": "2026-12-19",
    "updated": "2026-12-19",
    "excerpt": "A keyboard-first launcher for Windows, with a little bear in the chat window. Press Alt + Space and start typing. Open an app, find a file, switch windows, set a reminder or ask a…",
@@ -157,6 +199,11 @@
    "aliases": [],
    "folder": "guide",
    "tags": [],
+   "maturity": "",
+   "cover": "",
+   "template": "",
+   "props": {},
+   "category": "",
    "date": "2026-12-18",
    "updated": "2026-12-18",
    "excerpt": "Setup Guide https://notes.jeffnet.blog/img/mxtb1g01-firefox-project-user-theme-demo.png Requirements Mozilla Firefox AutoHotkey v2 01. Configure Firefox Open about:config in…",
@@ -210,11 +257,55 @@
    "url": "https://notes.jeffnet.blog/wpwf7unk"
   },
   {
+   "id": "ubuvhc6y",
+   "title": "new features [ideas]",
+   "aliases": [],
+   "folder": "Hestia/updates",
+   "tags": [],
+   "maturity": "",
+   "cover": "",
+   "template": "",
+   "props": {},
+   "category": "",
+   "date": "2026-12-12",
+   "updated": "2026-12-29",
+   "excerpt": "29 dec 2026 I have recently covered what I'm doing now. The idea is simple, converting the existing editing phrase to a smaller and convenient style for long-term publishings.…",
+   "headings": [
+    {
+     "level": 2,
+     "text": "29 dec 2026"
+    },
+    {
+     "level": 3,
+     "text": "Changes I'm Making."
+    },
+    {
+     "level": 3,
+     "text": "7 Stages"
+    },
+    {
+     "level": 2,
+     "text": "12 dec 2026."
+    }
+   ],
+   "words": 312,
+   "text": "29 dec 2026 I have recently covered what I'm doing now. The idea is simple, converting the existing editing phrase to a smaller and convenient style for long-term publishings. Since, I mentioned about how I am currently trying and figuring out obsidian so that everything just stores in one place and rather distribute it later. Changes I'm Making. Few of the changes I am making are about the pages that you dont see. They are the backend of the pages you see, The code runs in such a order that the main page doesn't block because of some typing error in my blog. I have made a 7-stage development group so that it can fully go without any bugs or errors and its easy to debug too. 7 Stages [ ] Safety - Privacy protection, secure tokens, conflict prevention and atomic publishing. [ ] Import - Import all 14 blogs and 11 notes into Obsidian, including images and metadata. [ ] Publishing panel - Unified interface for publishing, updating and unpublishing. [ ] Two-way sync - Synchronisation between web editors and Obsidian, with conflict resolution. [ ] Obsidian syntax - Callouts, transclusions, block references and attachments. [ ] Templates - Structured blog and note templates. [ ] Graph and previews - Combined knowledge graph, backlinks and improved link previews. I basically like the quartz+obsidian setup so I'm trying to merge it down. I will keep updating here, or probably form new note. 12 dec 2026. I have implemented an animated thing for the pages; it's the fishes. https://notes.jeffnet.blog/img/mxlct5ez-image.png This is how the home screen is looking now; you have the minimal option, which again turns it to the minimal (it has the fishes) I am still figuring out about the links and the text box https://notes.jeffnet.blog/img/mxlcw4n8-image.png this is the minimal option. https://notes.jeffnet.blog/img/mxkm8i87-image.png Idea of the homepage, i will keep updating this blog.",
+   "links": [],
+   "posts": [],
+   "quotes": {},
+   "url": "https://notes.jeffnet.blog/ubuvhc6y"
+  },
+  {
    "id": "a6uxqcjh",
    "title": "yasb comparision",
    "aliases": [],
    "folder": "guide",
    "tags": [],
+   "maturity": "",
+   "cover": "",
+   "template": "",
+   "props": {},
+   "category": "",
    "date": "2026-12-11",
    "updated": "2026-12-11",
    "excerpt": "latest: | Name | Detail | | --- | --- | | YouTube Search | Search YouTube directly from Quick Launch. | | Google Search | Retained Google as the default search engine. | | Firefox…",
@@ -249,6 +340,11 @@
    "aliases": [],
    "folder": "personal",
    "tags": [],
+   "maturity": "",
+   "cover": "",
+   "template": "",
+   "props": {},
+   "category": "",
    "date": "",
    "updated": "",
    "excerpt": "hello world",
