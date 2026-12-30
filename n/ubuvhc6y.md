@@ -1,10 +1,26 @@
 ---
 title: "new features [ideas]"
 date: 2026-12-12
-updated: 2026-12-29
+updated: 2026-12-30
 folder: "Hestia/updates"
 time: "21:44"
 type: "note"
+---
+## 30 dec 2026
+I have made most of the changes and currently I am writing from obsidian itself. I will be writing the logic behind the obsidian -> gitpush -> commit -> publish
+
+I have an idea of linking every pages, i have one page called `type` here is the [link](https://jeffnet.blog/index.html#/type/)
+So i will be keeping all the types of writings here like folders.
+
+Types:
+	articles
+	blogs
+	reviews
+	cameras
+	person
+and more...
+will implement it before 2027 and will probably the last update of this year. lol
+
 ---
 ## 29 dec 2026
 I have recently covered what I'm doing [now](https://now.jeffnet.blog).
@@ -18,13 +34,13 @@ They are the backend of the pages you see, The code runs in such a order that th
 
 I have made a 7-stage development group so that it can fully go without any bugs or errors and its easy to debug too.
 ### 7 Stages
-- [ ] **Safety	** - Privacy protection, secure tokens, conflict prevention and atomic publishing.
-- [ ] **Import **- Import all 14 blogs and 11 notes into Obsidian, including images and metadata.
-- [ ] **Publishing panel **- Unified interface for publishing, updating and unpublishing.
-- [ ] **Two-way sync **- Synchronisation between web editors and Obsidian, with conflict resolution.
-- [ ] **Obsidian syntax **- Callouts, transclusions, block references and attachments.
-- [ ] **Templates **- Structured blog and note templates.
-- [ ] **Graph and previews **- Combined knowledge graph, backlinks and improved link previews.
+- [x] **Safety	** - Privacy protection, secure tokens, conflict prevention and atomic publishing.
+- [x] **Import **- Import all 14 blogs and 11 notes into Obsidian, including images and metadata.
+- [x] **Publishing panel **- Unified interface for publishing, updating and unpublishing.
+- [x] **Two-way sync **- Synchronisation between web editors and Obsidian, with conflict resolution.
+- [x] **Obsidian syntax **- Callouts, transclusions, block references and attachments.
+- [x] **Templates **- Structured blog and note templates.
+- [x] **Graph and previews **- Combined knowledge graph, backlinks and improved link previews.
 I basically like the `quartz+obsidian` setup so I'm trying to merge it down. 
 
 I will keep updating here, or probably form new [note](https://jeffnet.blog/#/type/note).
