@@ -2,6 +2,28 @@
  "version": 2,
  "notes": [
   {
+   "id": "wa6uhqij",
+   "title": "Why do we have to care",
+   "aliases": [],
+   "folder": "parent",
+   "tags": [],
+   "maturity": "seedling",
+   "cover": "",
+   "template": "general",
+   "props": {},
+   "category": "",
+   "date": "2026-12-30",
+   "updated": "2026-12-30",
+   "excerpt": "There is nothing I can do about it, and also we find sometimes I shouldn't be talking much but anyways. I am just yapping, so nvm",
+   "headings": [],
+   "words": 26,
+   "text": "There is nothing I can do about it, and also we find sometimes I shouldn't be talking much but anyways. I am just yapping, so nvm",
+   "links": [],
+   "posts": [],
+   "quotes": {},
+   "url": "https://notes.jeffnet.blog/wa6uhqij"
+  },
+  {
    "id": "hg76sspq",
    "title": "The year of becoming",
    "aliases": [],
@@ -378,26 +400,50 @@
    "url": "https://notes.jeffnet.blog/a6uxqcjh"
   },
   {
-   "id": "wa6uhqij",
-   "title": "Why do we have to care",
+   "id": "xtg5zciq",
+   "title": "Done with studies",
    "aliases": [],
-   "folder": "parent",
-   "tags": [],
-   "maturity": "seedling",
+   "folder": "Theatron",
+   "tags": [
+    "video",
+    "youtube"
+   ],
+   "maturity": "",
    "cover": "",
-   "template": "general",
+   "template": "",
    "props": {},
    "category": "",
    "date": "2026-12-30",
    "updated": "2026-12-30",
-   "excerpt": "There is nothing I can do about it, and also we find sometimes I shouldn't be talking much but anyways. I am just yapping, so nvm",
-   "headings": [],
-   "words": 26,
-   "text": "There is nothing I can do about it, and also we find sometimes I shouldn't be talking much but anyways. I am just yapping, so nvm",
+   "excerpt": "Watch on YouTube about. Enjoy the videos and music you love, upload original content, and share it all with friends, family, and the world on YouTube. my thoughts. highlights.…",
+   "headings": [
+    {
+     "level": 2,
+     "text": "about."
+    },
+    {
+     "level": 2,
+     "text": "my thoughts."
+    },
+    {
+     "level": 2,
+     "text": "highlights."
+    },
+    {
+     "level": 2,
+     "text": "transcript."
+    },
+    {
+     "level": 2,
+     "text": "connections."
+    }
+   ],
+   "words": 31,
+   "text": "Watch on YouTube about. Enjoy the videos and music you love, upload original content, and share it all with friends, family, and the world on YouTube. my thoughts. highlights. transcript. connections.",
    "links": [],
    "posts": [],
    "quotes": {},
-   "url": "https://notes.jeffnet.blog/wa6uhqij"
+   "url": "https://notes.jeffnet.blog/xtg5zciq"
   }
  ]
 }
