@@ -277,6 +277,12 @@ body.lg-open { overflow: hidden; }
 .nf-count { flex-basis: 100%; margin: 0; font-size: .85rem; color: var(--muted); }
 .folders li[hidden], .folder[hidden] { display: none; }
 
+/* Nested folders and a single folder page */
+.folder .folder { margin: 6px 0 14px 18px; }
+.folder-info { margin: 0 0 8px; color: var(--muted); font: .78rem var(--font-mono); letter-spacing: 0; text-transform: lowercase; }
+.crumbs [aria-current] { opacity: 1; color: var(--text); }
+.side-library details details { margin: 2px 0 4px 10px; }
+
 /* ---- pictures and videos on their way ---- */
 img.is-loading { min-height: 180px; width: 100%; border-radius: 6px; background: linear-gradient(100deg, rgba(128,128,128,.12) 30%, rgba(128,128,128,.28) 50%, rgba(128,128,128,.12) 70%) 0 0 / 220% 100%; animation: media-wait 1.3s linear infinite; }
 .video-frame { background-size: cover; background-position: center; }

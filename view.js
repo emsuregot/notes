@@ -44,6 +44,166 @@ return String(text).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, 
 
 function stamp(note) { return String(note.date || "") ; }
 
+/* ---------- Folder tree ----------
+   One builder for the index, the note sidebar, breadcrumbs and the folder pages. A note's folder is the
+   slash-separated string in notes.json ("Studies/Physics"). Only the index decides what is public. */
+var MAX_FOLDER_DEPTH = 12;
+
+function flagged(value) { return value === true || /^(true|yes|1)$/i.test(String(value == null ? "" : value).trim()); }
+
+// "Studies/Physics" becomes ["Studies", "Physics"]. Empty, dot, traversal and control-character segments make the whole value invalid.
+function folderParts(value) {
+if (typeof value !== "string" || !value || value.length > 400) { return null; }
+
+var parts = value.split("/");
+
+if (parts.length > MAX_FOLDER_DEPTH) { return null; }
+
+for (var i = 0; i < parts.length; i++) {
+var bare = parts[i].trim();
+
+if (!bare || bare === "." || bare === ".." || /[\\\u0000-\u001f\u007f]/.test(parts[i])) { return null; }
+}
+
+return parts;
+}
+
+// The notes that may be listed: valid id, not draft, private, unlisted or disabled, a valid folder, each id once.
+// If any record of an id is marked draft or private, that id is not listed at all.
+function listedNotes(index) {
+var records = Array.isArray(index) ? index : [];
+var blocked = new Set();
+var seen = new Set();
+var out = [];
+
+records.forEach(function (n) {
+if (n && typeof n === "object" && typeof n.id === "string" && (flagged(n.draft) || flagged(n.private))) { blocked.add(n.id); }
+});
+
+records.forEach(function (n) {
+if (!n || typeof n !== "object" || typeof n.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(n.id) || blocked.has(n.id) || seen.has(n.id)) { return; }
+if (flagged(n.unlisted) || flagged(n.disabled) || n.enabled === false || !folderParts(n.folder)) { return; }
+
+seen.add(n.id);
+out.push(n);
+});
+
+return out;
+}
+
+function byName(a, b) {
+var x = a.name.toLowerCase();
+var y = b.name.toLowerCase();
+
+return x < y ? -1 : x > y ? 1 : a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+}
+
+function hashOf(text) {
+var h = 5381;
+
+for (var i = 0; i < text.length; i++) { h = ((h << 5) + h + text.charCodeAt(i)) | 0; }
+
+return (h >>> 0).toString(36);
+}
+
+// A Map per level, keyed by the exact (case-sensitive) segment. Counts are unique notes, ancestors included.
+function buildTree(notes) {
+var root = { name: "", path: "", notes: [], kids: [], map: new Map(), parent: null, count: 0, slug: "" };
+var where = new Map();
+var all = [];
+
+notes.forEach(function (note) {
+var node = root;
+
+folderParts(note.folder).forEach(function (name) {
+var next = node.map.get(name);
+
+if (!next) {
+next = { name: name, path: node.path ? node.path + "/" + name : name, notes: [], kids: [], map: new Map(), parent: node, count: 0, slug: "" };
+node.map.set(name, next);
+all.push(next);
+}
+
+node = next;
+});
+
+node.notes.push(note);
+where.set(note.id, node);
+});
+
+(function finish(node) {
+node.notes = node.notes.slice().sort(function (a, b) { return stamp(b) < stamp(a) ? -1 : stamp(b) > stamp(a) ? 1 : 0; });
+node.kids = Array.from(node.map.values()).sort(byName);
+node.count = node.notes.length;
+node.kids.forEach(function (kid) { finish(kid); node.count += kid.count; });
+})(root);
+
+// Anchor ids: the old "folder-" + slug of the full path where that is unique, a path hash where two folders collide.
+var groups = Object.create(null);
+var used = Object.create(null);
+var legacy = Object.create(null);
+
+all.forEach(function (node) { var base = slugOf(node.path); (groups[base] = groups[base] || []).push(node); });
+
+Object.keys(groups).forEach(function (base) {
+groups[base].forEach(function (node) {
+var slug = groups[base].length === 1 ? base : base + "-" + hashOf(node.path);
+
+while (used[slug]) { slug += "-x"; }
+
+used[slug] = true;
+node.slug = slug;
+});
+
+if (groups[base].length === 1) { legacy[base] = groups[base][0]; }
+});
+
+return {
+root: root,
+where: where,
+legacy: legacy,
+find: function (parts) {
+var node = root;
+
+for (var i = 0; i < parts.length; i++) {
+node = node.map.get(parts[i]);
+
+if (!node) { return null; }
+}
+
+return node === root ? null : node;
+}
+};
+}
+
+function folderUrl(node) { return "/?folder=" + encodeURIComponent(node.path); }
+
+function folderLink(node, label) { return '<a data-folder href="' + esc(folderUrl(node)) + '">' + esc(label === undefined ? node.name : label) + "</a>"; }
+
+// The folders above a node, outermost first, the node last.
+function trail(node) {
+var out = [];
+
+for (var n = node; n && n.parent; n = n.parent) { out.unshift(n); }
+
+return out;
+}
+
+function noteCount(n) { return n + (n === 1 ? " note" : " notes"); }
+
+// Opens a folder on the index with every folder around it.
+function openFolder(box) {
+for (var el = box; el; el = el.parentElement ? el.parentElement.closest("details") : null) { el.open = true; }
+}
+
+function folderQuery() {
+try {
+var params = new URLSearchParams(location.search);
+
+return params.has("folder") ? params.get("folder") : null;
+} catch (error) { return null; }
+}
+
 function openGraphLink(node) {
 if (!node.url) { return; }
 
@@ -267,7 +427,7 @@ var box = app.querySelector(".note-filter");
 
 if (!box) { return; }
 
-var byId = {};
+var byId = Object.create(null);
 
 notes.forEach(function (n) { byId[n.id] = n; });
 
@@ -275,23 +435,26 @@ var apply = function () {
 var select = box.querySelector(".nf-template");
 var query = box.querySelector(".nf-text").value + (select && select.value ? " template:" + select.value : "");
 var active = query.trim() !== "";
+var counted = Object.create(null);
 var total = 0;
 
-Array.prototype.forEach.call(app.querySelectorAll(".folder"), function (folder) {
-var shown = 0;
-
-Array.prototype.forEach.call(folder.querySelectorAll("li"), function (li) {
-var id = decodeURIComponent(li.querySelector("a").getAttribute("href").slice(1));
+Array.prototype.forEach.call(app.querySelectorAll(".folders li[data-id]"), function (li) {
+var id = li.getAttribute("data-id");
 var ok = !active || noteMatches(byId[id] || {}, query);
 
 li.hidden = !ok;
-if (ok) { shown += 1; }
+if (ok && !counted[id]) { counted[id] = true; total += 1; }
 });
 
-folder.hidden = !shown;
-if (active && shown) { folder.open = true; }
-total += shown;
-});
+// Inner folders first, so a folder shows when anything inside it does and opens to reveal the match.
+var folders = app.querySelectorAll(".folder");
+
+for (var i = folders.length - 1; i >= 0; i--) {
+var shown = folders[i].querySelector("li[data-id]:not([hidden])") !== null;
+
+folders[i].hidden = !shown;
+if (active && shown) { folders[i].open = true; }
+}
 
 box.querySelector(".nf-count").textContent = active ? total + (total === 1 ? " note" : " notes") : "";
 };
@@ -309,7 +472,8 @@ document.body.classList.remove("has-side");
 
 Promise.all([getText("/index.md").catch(function () { return ""; }), getIndex()]).then(function (got) {
 var intro = got[0].trim();
-var notes = got[1];
+var notes = listedNotes(got[1]);
+var tree = buildTree(notes);
 var html = "";
 
 if (intro) {
@@ -320,12 +484,6 @@ html += "<h1>Notes</h1>";
 
 if (!intro && !notes.length) { message("Notes here are shared by link."); return; }
 
-var folders = {};
-
-notes.forEach(function (note) { (folders[note.folder] = folders[note.folder] || []).push(note); });
-
-var names = Object.keys(folders).sort(function (a, b) { return a.toLowerCase() < b.toLowerCase() ? -1 : 1; });
-
 if (notes.length > 1) {
 var templates = notes.map(function (n) { return n.template; }).filter(function (t, i, all) { return t && all.indexOf(t) === i; }).sort();
 
@@ -334,41 +492,49 @@ html += '<div class="note-filter"><input type="search" class="nf-text" placehold
 '<p class="nf-count" aria-live="polite"></p></div>';
 }
 
-html += '<div class="folders">' + names.map(function (name) {
-var list = folders[name].slice().sort(function (a, b) { return stamp(b) < stamp(a) ? -1 : stamp(b) > stamp(a) ? 1 : 0; });
-
-return '<details class="folder" id="folder-' + esc(slugOf(name)) + '" open><summary><span class="folder-name">' + esc(name) +
-'</span><span class="folder-count">' + list.length + "</span></summary><ul>" +
-list.map(function (note) {
-return '<li><a href="/' + esc(note.id) + '">' + esc(note.title || "Untitled") + "</a>" +
+function noteRow(note) {
+return '<li data-id="' + esc(note.id) + '"><a href="/' + esc(note.id) + '">' + esc(note.title || "Untitled") + "</a>" +
 (note.date ? '<span class="note-date">' + esc(noteStamp(note.date, "")) + "</span>" : "") + "</li>";
-}).join("") + "</ul></details>";
-}).join("") + "</div>";
+}
+
+function folderHtml(node) {
+return '<details class="folder" id="folder-' + esc(node.slug) + '" open><summary><span class="folder-name">' + esc(node.name) +
+'</span><span class="folder-count">' + node.count + "</span></summary>" +
+(node.notes.length ? "<ul>" + node.notes.map(noteRow).join("") + "</ul>" : "") + node.kids.map(folderHtml).join("") + "</details>";
+}
+
+html += '<div class="folders">' + tree.root.kids.map(folderHtml).join("") + "</div>";
 
 app.innerHTML = html;
 wireFilter(notes);
 
 var wanted = document.getElementById(location.hash.replace(/^#/, ""));
 
-if (wanted && /^folder-/.test(wanted.id)) { wanted.open = true; setTimeout(function () { wanted.scrollIntoView(); }, 50); }
+if (wanted && /^folder-/.test(wanted.id)) { openFolder(wanted); setTimeout(function () { wanted.scrollIntoView(); }, 50); }
 
 if (notes.length > 1) {
 var nodes = [];
-var byId = {};
+var byId = Object.create(null);
 var edges = [];
 
-names.forEach(function (name) {
-var folderNode = { key: "f:" + name, kind: "here", label: name, url: "#folder-" + slugOf(name), degree: folders[name].length + 2 };
+(function addFolders(node, above) {
+node.kids.forEach(function (kid) {
+var folderNode = { key: "f:" + kid.path, kind: "here", label: kid.path, url: folderUrl(kid), degree: kid.notes.length + kid.kids.length + 2 };
 
 nodes.push(folderNode);
-folders[name].forEach(function (note) {
-var node = { key: "n:" + note.id, kind: "note", label: note.title || "Untitled", url: "/" + note.id, degree: 1 };
+if (above) { edges.push({ a: above, b: folderNode }); }
 
-byId[note.id] = node;
-nodes.push(node);
-edges.push({ a: folderNode, b: node });
+kid.notes.forEach(function (note) {
+var item = { key: "n:" + note.id, kind: "note", label: note.title || "Untitled", url: "/" + note.id, degree: 1 };
+
+byId[note.id] = item;
+nodes.push(item);
+edges.push({ a: folderNode, b: item });
 });
+
+addFolders(kid, folderNode);
 });
+})(tree.root, null);
 
 notes.forEach(function (note) {
 (note.links || []).forEach(function (id) {
@@ -386,8 +552,8 @@ addGraph(app, "Graph", "Big dots are folders, small ones are notes, lines are li
 function connectionsOf(id, title, body, index) {
 var nodes = [{ key: "here", kind: "here", label: title || "This note", url: "", degree: 1 }];
 var edges = [];
-var seen = {};
-var titles = {};
+var seen = Object.create(null);
+var titles = Object.create(null);
 var jobs = [];
 
 index.forEach(function (note) { titles[note.id] = note.title; });
@@ -462,7 +628,7 @@ link.replaceWith(span);
 // The headings of a note, as a short list to jump around the page.
 function contentsHtml(main) {
 var heads = Array.prototype.slice.call(main.querySelectorAll("h2:not(.comments-title), h3"));
-var used = {};
+var used = Object.create(null);
 
 if (heads.length < 2) { return ""; }
 
@@ -693,41 +859,93 @@ return '<li><a href="/' + esc(n.id) + '">' + esc(n.title || "Untitled") + "</a><
 }).join("") + "</ul></nav>";
 }
 
-// Every listed note, by folder, with this one marked.
-function libraryHtml(index, id) {
-var folders = {};
+// Every listed note, by folder (nested), with this one marked.
+function libraryHtml(notes, id) {
+var tree = buildTree(notes);
 
-index.slice().sort(function (a, b) { return String(b.date || "").localeCompare(String(a.date || "")); }).forEach(function (n) {
-if (n.folder) { (folders[n.folder] = folders[n.folder] || []).push(n); }
+if (!tree.root.kids.length) { return ""; }
+
+var all = notes.length <= 40;
+var here = Object.create(null);
+
+for (var n = tree.where.get(id); n; n = n.parent) { here[n.path] = true; }
+
+function branch(node) {
+return "<details" + (all || here[node.path] ? " open" : "") + "><summary>" + esc(node.name) + "</summary>" +
+(node.notes.length ? "<ul>" + node.notes.map(function (note) {
+return "<li" + (note.id === id ? ' class="is-current"' : "") + '><a href="/' + esc(note.id) + '"' + (note.id === id ? ' aria-current="page"' : "") + ">" + esc(note.title || "Untitled") + "</a></li>";
+}).join("") + "</ul>" : "") + node.kids.map(branch).join("") + "</details>";
+}
+
+return '<nav class="side-block side-library" aria-label="Library"><h2>library</h2>' + tree.root.kids.map(branch).join("") + '<p class="side-more"><a href="/">All notes</a> <a href="' + BLOG + '">Blog</a></p></nav>';
+}
+
+/* ---------- One folder: /?folder=Studies%2FPhysics ---------- */
+
+function showFolder(wanted) {
+noteTheme("");
+document.body.classList.remove("has-side");
+
+getIndex().then(function (list) {
+var tree = buildTree(listedNotes(list));
+var parts = folderParts(wanted);
+var node = parts ? tree.find(parts) : null;
+
+// Nothing is fetched for the path in the address; it is only looked up in the index that is already loaded.
+if (!node) {
+document.title = "Notes";
+app.innerHTML = '<p class="crumbs"><a data-folder href="/">Notes</a></p><p class="empty">This folder is not available.</p><p><a data-folder href="/">Back to all notes</a></p>';
+return;
+}
+
+var steps = trail(node);
+var html = '<p class="crumbs"><a data-folder href="/">Notes</a>';
+
+steps.forEach(function (step, i) {
+html += " <span>/</span> " + (i === steps.length - 1 ? '<span aria-current="page">' + esc(step.name) + "</span>" : folderLink(step));
 });
 
-var names = Object.keys(folders).sort(function (a, b) { return a.localeCompare(b); });
-var all = index.length <= 40;
+html += "</p><h1>" + esc(node.name) + '</h1><p class="folder-info">' + esc(noteCount(node.count)) + "</p>";
 
-if (!names.length) { return ""; }
+var url = location.origin + folderUrl(node);
 
-return '<nav class="side-block side-library" aria-label="Library"><h2>library</h2>' + names.map(function (name) {
-var open = all || folders[name].some(function (n) { return n.id === id; });
+html += '<div class="folders">';
 
-return "<details" + (open ? " open" : "") + "><summary>" + esc(name) + "</summary><ul>" + folders[name].map(function (n) {
-return "<li" + (n.id === id ? ' class="is-current"' : "") + '><a href="/' + esc(n.id) + '"' + (n.id === id ? ' aria-current="page"' : "") + ">" + esc(n.title || "Untitled") + "</a></li>";
+if (node.kids.length) {
+html += '<details class="folder" open><summary><span class="folder-name">folders</span><span class="folder-count">' + node.kids.length + "</span></summary><ul>" +
+node.kids.map(function (kid) { return "<li>" + folderLink(kid) + '<span class="note-date">' + esc(noteCount(kid.count)) + "</span></li>"; }).join("") + "</ul></details>";
+}
+
+if (node.notes.length) {
+html += '<details class="folder" open><summary><span class="folder-name">notes</span><span class="folder-count">' + node.notes.length + "</span></summary><ul>" +
+node.notes.map(function (note) {
+return '<li data-id="' + esc(note.id) + '"><a href="/' + esc(note.id) + '">' + esc(note.title || "Untitled") + "</a>" +
+(note.date ? '<span class="note-date">' + esc(noteStamp(note.date, "")) + "</span>" : "") + "</li>";
 }).join("") + "</ul></details>";
-}).join("") + '<p class="side-more"><a href="/">All notes</a> <a href="' + BLOG + '">Blog</a></p></nav>';
+}
+
+html += "</div>" + '<div class="share" role="group" aria-label="Share this folder" data-url="' + esc(url) + '"><span class="share-label">Link</span><button type="button" class="share-copy">Copy link</button></div>';
+
+document.title = node.name + " \u00b7 Notes";
+app.innerHTML = html;
+});
 }
 
 function showNote(id) {
 Promise.all([getText("/n/" + id + ".md"), getIndex()]).then(function (got) {
 var note = parseNote(got[0]);
-var index = got[1];
-var folder = note.meta.folder || "";
-var listed = index.filter(function (n) { return n.id === id; })[0];
+var records = got[1];
+var listed = records.filter(function (n) { return n.id === id; })[0];
+// Lists, sidebar and graphs only use notes that may be listed; the page itself still opens for any note.
+var index = listedNotes(records);
+var here = buildTree(index).where.get(id);
 
 noteTheme(note.meta.theme);
 
 document.title = note.meta.title || "Untitled";
 document.body.classList.add("has-side");
 app.innerHTML = '<div class="note-layout"><aside class="note-left"></aside><div class="note-main"><p class="crumbs"><a href="/">Notes</a>' +
-(folder ? ' <span>/</span> <a href="/#folder-' + esc(slugOf(folder)) + '">' + esc(folder) + "</a>" : "") + "</p>" +
+trail(here).map(function (step) { return " <span>/</span> " + folderLink(step); }).join("") + "</p>" +
 noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body, tags: note.meta.tags, cover: note.meta.cover, props: (listed || {}).props || fileProps(note.meta) }) +
 shareHtml(id, note.meta.title || "Untitled") +
 (listed ? '<section class="comments" aria-label="Comments"><h2 class="comments-title">Comments</h2><div class="comments-box"></div></section>' : "") +
@@ -767,11 +985,34 @@ document.body.classList.remove("has-side");
 }).catch(function () { message("This note does not exist, or the link is wrong."); });
 }
 
+var lastView = "";
+
+function viewKey() { return noteId() + "|" + location.search; }
+
 function show() {
 var id = noteId();
+var folder = folderQuery();
 
-if (id) { showNote(id); } else { showHome(); }
+lastView = viewKey();
+
+if (id) { showNote(id); } else if (folder !== null) { showFolder(folder); } else { showHome(); }
 }
+
+// On the index, folder links change the view without reloading; back, forward and refresh keep working.
+document.addEventListener("click", function (event) {
+var link = event.target.closest ? event.target.closest("a[data-folder]") : null;
+
+if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target || noteId() !== "") { return; }
+
+event.preventDefault();
+
+if (link.getAttribute("href") !== location.pathname + location.search) { history.pushState(null, "", link.getAttribute("href")); }
+
+window.scrollTo(0, 0);
+show();
+});
+
+window.addEventListener("popstate", function () { if (viewKey() !== lastView) { show(); } });
 
   var lastId = noteId();
 
@@ -786,7 +1027,7 @@ var raw = location.hash.replace(/^#\/?/, "");
 if (/^folder-/.test(raw) && document.getElementById(raw)) {
 var box = document.getElementById(raw);
 
-box.open = true;
+openFolder(box);
 box.scrollIntoView({ behavior: "smooth", block: "start" });
 
 return;
@@ -872,7 +1113,8 @@ cache[key] = (t.kind === "note"
 ? getIndex().then(function (list) {
 var item = list.filter(function (n) { return n.id === t.id; })[0];
 
-if (item) { return build(item, t, item.text || "", "note"); }
+// A record the index marks as draft, private, unlisted or without a valid folder gets no preview.
+if (item) { return listedNotes([item]).length ? build(item, t, item.text || "", "note") : null; }
 
 // Not in the public index (unlisted note): read the file itself.
 return getText("/n/" + t.id + ".md").then(function (text) {
