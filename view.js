@@ -633,13 +633,14 @@ node.label = parseNote(text).meta.title || node.label;
 }
 
 // Links to other notes ([[...]]) that do not exist are marked.
-function markMissing(index) {
+function markMissing(index,originId) {
  const root=app.querySelector('.note-main');
  const notes=index.map(n=>({...n,kind:'note'}));
  j41Links(root,notes,false);
  loadPosts().then(rows=>{
   if(!root.isConnected)return;
   const posts=publicRows(rows,'slug').map(p=>({...p,kind:'post',id:p.slug}));
+  jdOffer(root,'n:'+originId,notes.concat(posts));
   j41Links(root,notes.concat(posts));
   // Only a confirmed missing file is a broken link. Offline reads keep their destination.
   const checks=new Map();
@@ -987,7 +988,7 @@ noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, b
 shareHtml(id, note.meta.title || "Untitled") +
 (listed ? '<section class="comments" aria-label="Comments"><h2 class="comments-title">Comments</h2><div class="comments-box"></div></section>' : "") +
 '</div><aside class="note-side"></aside></div>';
-markMissing(index);
+markMissing(index,id);
 hydrateEmbeds(app.querySelector(".note-main"), ["note:" + id]);
 setTimeout(jumpToHeading, 350);
 
@@ -1137,7 +1138,7 @@ var part = [];
 if (!text) { text = item.excerpt && item.excerpt.length > 40 ? item.excerpt : plain(body); }
 if (kind === "post" && item.maturity) { part.push(item.maturity); }
 if (item.date) { part.push(String(item.date).slice(0, 10)); }
-if (words >= 30) { part.push(Math.max(1, Math.round(words / 200)) + " min read"); }
+if (words >= 30) { part.push(Math.max(1, Math.round(words / 200)) + " min read"); } if(item.updated && item.updated!==item.date)part.push("Updated "+item.updated); if(words)part.push(words+" words");
 
 var tags = Array.isArray(item.tags) ? item.tags : String(item.tags || "").split(",");
 var img = (String(body).match(/!\[[^\]]*\]\(([^)\s]+)/) || [])[1] || item.cover || "";
@@ -1157,7 +1158,7 @@ cache[key] = (t.kind === "note"
 var item = list.filter(function (n) { return n.id === t.id; })[0];
 
 // A record the index marks as draft, private, unlisted or without a valid folder gets no preview.
-if (item) { return listedNotes([item]).length ? build(item, t, item.text || "", "note") : null; }
+if (item) { return listedNotes(list).some(n=>n.id===t.id) ? build(item, t, item.text || "", "note") : null; }
 
 // Not in the public index (unlisted note): read the file itself.
 return getText("/n/" + t.id + ".md").then(function (text) {
@@ -1167,7 +1168,7 @@ return build({ title: meta.title, date: meta.date, folder: "" }, t, text, "note"
 });
 })
 : loadPosts().then(function (list) {
-var post = list.filter(function (p) { return p.slug === t.id && !p.draft; })[0];
+var post = publicRows(list,"slug").find(p=>p.slug===t.id);
 
 return post ? build(post, t, post.body || "", "post") : null;
 })).catch(function () { delete cache[key]; return null; });
@@ -1198,6 +1199,8 @@ card.style.top = top + window.scrollY + "px";
 function show(a, t) {
 load(t).then(function (data) {
 if (!data || current !== a) { return; }
+      const owner=a.closest('.article,.note-main');
+      if(owner?.jdHint&&t.id)data={...data,meta:[data.meta,owner.jdHint(t.kind,t.id)].filter(Boolean).join(' · ')};
 
 ensure().innerHTML = (data.image ? '<div class="linkpeek-img" style="background-image:url(\'' + esc(data.image).replace(/'/g, "%27") + '\')"></div>' : "") +
 '<div class="linkpeek-body"><div class="linkpeek-label">' + esc(data.label) + (data.meta ? " \u00b7 " + esc(data.meta) : "") + "</div>" +
@@ -2201,6 +2204,10 @@ function j41Links(root,rows,complete=true){
  });
  observer.observe(root,{childList:true,subtree:true});
 }
+function jdOffer(a,key,items){
+ if(!a?.isConnected)return;
+ a.jdItems={key,items};a.dispatchEvent(new Event('jd-ready'));
+}
 ;(function jeffnetReading(){
 'use strict';
 const doc=document,body=doc.body,root=doc.documentElement;
@@ -2276,6 +2283,26 @@ body.jr-reading :is(.article,.note-main)>:is(h2,h3,h4){margin-block:1.65em .55em
 body.jr-reading :is(.article,.note-main)>:is(h2,h3,h4)+p{margin-top:0}
 body.jr-reading .jn-sidenote :is(h2,h3,h4){font:600 1em/1.45 system-ui;margin:.65em 0}
 @media print{body.jr-reading :is(.article,.note-main).jr-rail>details.jn-sidenote{float:none;width:auto;margin:1rem 0}}
+.jd5{box-sizing:border-box;color:var(--text,#292922);background:var(--bg,#f6f3eb);width:min(740px,94vw);max-height:87dvh;padding:22px 26px;border:1px solid #8885;border-radius:10px;overflow:auto;overscroll-behavior:contain;font:15px/1.55 Inter,system-ui,sans-serif;letter-spacing:normal;overflow-wrap:anywhere}
+.jd5::backdrop{background:#10120fc2}
+.jd5 *{box-sizing:border-box}
+.jd5 .jd-row{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin:5px 0}
+.jd5 nav.jd-row{border-bottom:1px solid #8885;margin:12px 0 18px;padding-bottom:9px}
+.jd5 strong,.jd5 .jd-card a{font:normal 1.28rem/1.32 Georgia,serif;margin-right:auto}
+.jd5>.jd-row:first-child strong{font-size:1.7rem}
+.jd5 button,.jd5 small{font:13px/1.5 system-ui,sans-serif;color:var(--muted,#73756b);letter-spacing:normal}
+.jd5 button{background:none;cursor:pointer;padding:5px 0;border:0;text-align:left}
+.jd5 a,.jd5 button:hover,.jd5 button[aria-pressed=true]{color:inherit;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#87b094}
+.jd5 :focus-visible{outline:2px solid #87b094;outline-offset:3px}
+.jd5 .jd-card{display:flow-root;border-top:1px solid #8884;margin-top:15px;padding-top:15px}
+.jd5 .jd-card img{width:92px;height:78px;float:right;object-fit:cover;border-radius:4px;margin:5px 0 8px 14px}
+.jd5 p,.jd5 blockquote{font:15px/1.6 Georgia,serif;margin:6px 0;letter-spacing:normal}
+.jd5 blockquote{border-left:2px solid #87b094;padding-left:12px}
+.jd5 .jd-plot{position:relative;width:100%;aspect-ratio:600/320;background:#879b870b;margin:10px 0}
+.jd5 svg{position:absolute;inset:0;width:100%;height:100%;opacity:.45}
+.jd5 button.jd-node{position:absolute;transform:translate(-50%,-50%);width:29%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid #8886;text-align:center;padding:7px;background:var(--bg,#f6f3eb);color:inherit;border-radius:6px}
+.jd5 button.jd-center{background:#abc6aa;color:#192a1b}
+@media(max-width:600px){.jd5{padding:14px}.jd5 .jd-plot{aspect-ratio:auto;height:265px}.jd5 .jd-card img{width:65px;height:65px}.jd5 button.jd-node{font-size:12px;padding:6px 3px}.jd5 .jd-row{gap:4px 10px}}
 .jr-stack{position:fixed;inset:0 0 0 auto;width:var(--jr-panel);background:var(--bg);border-left:1px solid #8886;display:flex;flex-direction:column;z-index:7000;box-shadow:-5px 0 20px #0001}
 .jr-stack iframe{border:0;flex:1;width:100%;min-height:0;color-scheme:normal}
 .jr-stack[hidden],.jr-stack iframe[hidden]{display:none!important}
@@ -2349,7 +2376,7 @@ window.addEventListener('message',e=>{
 });
 window.addEventListener('click',e=>{
  if(body.classList.contains('is-editor')||e.ctrlKey||e.metaKey||e.shiftKey||e.button!==0)return;
- const link=e.target.closest('a[href]');if(!link||link.closest('.jr-stack')||link.getAttribute('href').startsWith('#')||link.hasAttribute('download'))return;
+ const link=e.target.closest('a[href]');if(!link||link.closest('.jr-stack,.jd5')||link.getAttribute('href').startsWith('#')||link.hasAttribute('download'))return;
  if(!e.altKey&&!linksInPanel&&!framed)return;
  const url=target(link.href);if(!url||url.split('#')[0]===location.href.split('#')[0])return;
  const title=link.textContent.trim();
@@ -2391,6 +2418,222 @@ function margins(a,signal){
  signal.addEventListener('abort',()=>{ro.disconnect();mo.disconnect();cancelAnimationFrame(raf)},{once:true});
  place();
 }
+// JEFFNET Group 5. Input is the same filtered public index used by the reader.
+function jdRows(rows){
+ return rows.filter(r=>r.kind==='note'?/^[\w-]+$/.test(r.id):r.kind==='post'&&/^[\p{L}\p{N}_.-]+$/u.test(r.id)).map(r=>{
+  const post=r.kind==='post',id=encodeURIComponent(r.id);
+  return {...r,key:(post?'p:':'n:')+r.id,title:String(r.title||r.id),body:String(r.body||r.text||''),
+   tags:[...new Set(String(r.tags||'').split(',').map(t=>t.trim().replace(/^#/,'').toLowerCase()).filter(Boolean))],
+   url:post?'https://jeffnet.blog/posts/'+id+'.html':'https://notes.jeffnet.blog/'+id};
+ });
+}
+function jdPlain(text){
+ return String(text||'').replace(/!\[[^\]]*\]\([^)]+\)/g,'').replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g,'$1').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[⟦⟧*_\x01\x02]/g,'').replace(/\s+/g,' ').trim();
+}
+function jdModel(rows){
+ const by=new Map(rows.map(r=>[r.key,r])),out=new Map(),incoming=new Map(),topics=new Map();
+ for(const r of rows){out.set(r.key,new Map());incoming.set(r.key,new Map());
+  for(const t of r.tags){if(!topics.has(t))topics.set(t,[]);topics.get(t).push(r)}
+ }
+ for(const r of rows){
+  function edge(key,quote){
+   if(!by.has(key)||key===r.key||out.get(r.key).get(key))return;
+   const context=jdPlain(quote);
+   out.get(r.key).set(key,context);incoming.get(key).set(r.key,context);
+  }
+  for(const id of r.links||[])edge('n:'+id,'');
+  for(const id of r.posts||[])edge('p:'+id,r.quotes?.[id]?.[0]);
+  const source=r.body.replace(/^```[^\n]*[\s\S]*?^```\s*$/gm,'').replace(/`[^`\n]+`/g,'');
+  for(const para of source.split(/\n\s*\n/)){
+   for(const m of para.matchAll(/\[\[([^\]|#]+)(?:[^\]]*)\]\]|\[[^\]]*\]\(([^)\s]+)\)|https?:\/\/(?:notes\.)?jeffnet\.blog\/[^\s)\]]+/gi)){
+    const raw=(m[1]||m[2]||m[0]).trim();
+    if(m[1]&&!/^https?:/i.test(raw)){
+     const kind=raw.match(/^(note|post):/i)?.[1].toLowerCase();
+     const hit=j41Find(rows,raw.replace(/^(note|post):/i,'').trim(),kind);
+     if(hit)edge(hit.key,para);
+    }else{
+     const route=j41URL(raw,r.url);
+     if(route)edge((route.kind==='post'?'p:':'n:')+route.id,para);
+    }
+   }
+  }
+ }
+ return {by,out,incoming,topics};
+}
+function jdShelf(storage,key){
+ let data=[];
+ try{const v=JSON.parse(storage.getItem(key));if(Array.isArray(v))data=v.filter(x=>typeof x==='string')}catch{}
+ return {get:()=>data.slice(),put(next){
+  data=[...new Set(next)];
+  try{storage.setItem(key,JSON.stringify(data));return true}catch{return false}
+ }};
+}
+function jdStart(a,controls,panel,signal){
+ if(window!==window.top)return;
+ function ready(){
+  if(!a.jdItems||controls.dataset.jd)return;
+  const {key,items}=a.jdItems,rows=jdRows(items),me=rows.find(x=>x.key===key);
+  if(!me)return;
+  controls.dataset.jd='1';
+  let storage;try{storage=localStorage}catch{}
+  const saved=jdShelf(storage,'jd5.saved'),recent=jdShelf(storage,'jd5.history'),off=jdShelf(storage,'jd5.pause');
+  let persistent=true,model,dialog,tab='Map',focus=me,topic='',offset=0,filter='All';
+  a.jdHint=(kind,id)=>{
+   const hit=rows.find(r=>r.kind===kind&&r.id===id);
+   if(!hit)return '';
+   const shared=hit.tags.filter(t=>me.tags.includes(t)).length;
+   return [saved.get().includes(hit.key)?'Saved':'',shared?shared+(shared===1?' shared topic':' shared topics'):''].filter(Boolean).join(' · ');
+  };
+  const paused=()=>off.get().includes('yes');
+  if(!paused())persistent=recent.put([key,...recent.get()].slice(0,60));
+  function el(tag,txt='',cls=''){const n=document.createElement(tag);n.className=cls;n.textContent=txt;return n}
+  function btn(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
+  const launch=btn('Discover',()=>open('Map'),'jr-btn');
+  const bookmark=btn('',()=>toggle(me),'jr-btn');
+  controls.append(launch,bookmark);
+  function sync(){
+   const yes=saved.get().includes(key);bookmark.textContent=yes?'Saved':'Save';
+   bookmark.setAttribute('aria-pressed',String(yes));
+   bookmark.title=persistent?'Bookmark this page':'Storage unavailable. Changes are temporary.';
+  }
+  sync();
+  function toggle(r){
+   const x=saved.get();persistent=saved.put(x.includes(r.key)?x.filter(k=>k!==r.key):[r.key,...x]);sync();
+   if(dialog?.open)draw();
+  }
+  function open(t,value=''){
+   model??=jdModel(rows);
+   if(!dialog){
+    dialog=el('dialog','','jd5');dialog.setAttribute('aria-label','Discover JEFFNET');document.body.append(dialog);
+    dialog.addEventListener('close',()=>{if(dialog?.open)return;dialog?.remove();dialog=null});
+   }
+   tab=t;topic=value;offset=0;filter='All';draw();if(!dialog.open)dialog.showModal();
+  }
+  signal.addEventListener('abort',()=>{dialog?.close();dialog?.remove();dialog=null},{once:true});
+  function go(r){if(r.key===key){dialog.close();return}dialog.close();panel(r.url,r.title)}
+  function card(r,why='',quote=''){
+   const box=el('div','','jd-card'),head=el('div','','jd-row'),link=el('a',r.title);
+   link.href=r.url;
+   const yes=saved.get().includes(r.key);
+   head.append(link,btn(yes?'Unsave':'Save',()=>toggle(r)));
+   if(r.key!==key)head.append(btn('Panel',()=>go(r)));
+   head.append(btn('Map',()=>{focus=r;open('Map')}));
+   box.append(head,el('small',[why,r.kind,r.date,r.tags.slice(0,3).map(t=>'#'+t).join('  ')].filter(Boolean).join('  ·  ')));
+   const text=quote||jdPlain(r.excerpt||r.body);
+   if(text)box.append(el(quote?'blockquote':'p',text.length>330?text.slice(0,330)+'…':text));
+   const image=r.cover||r.body.match(/!\[[^\]]*\]\(([^)\s]+)/)?.[1];
+   if(why==='Excerpt'&&r.kind==='note'&&!quote){
+    const context=btn('Show mention',async()=>{
+     context.disabled=true;context.textContent='Loading…';
+     try{
+      const res=await fetch('https://notes.jeffnet.blog/n/'+encodeURIComponent(r.id)+'.md',{signal});
+      if(!res.ok)throw Error();
+      const source=(await res.text()).replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/,'');
+      const copy=rows.map(x=>({...x,body:x===r?source:'',links:[],posts:[]}));
+      const mention=jdModel(copy).incoming.get(key).get(r.key);
+      if(!mention)throw Error();
+      model.incoming.get(key).set(r.key,mention);
+      box.replaceWith(card(r,'Mention',mention));
+     }catch{context.textContent='Mention unavailable'}
+    });box.append(context);
+   }
+   if(image)try{
+    const u=new URL(image,new URL(r.url).origin+'/');
+    if(['https://jeffnet.blog','https://notes.jeffnet.blog'].includes(u.origin)){
+     const img=el('img');img.alt='';img.loading='lazy';img.src=u.href;img.onerror=()=>img.remove();box.prepend(img);
+    }
+   }catch{}
+   return box;
+  }
+  function draw(){
+   dialog.replaceChildren();
+   const top=el('div','','jd-row'),tabs=el('nav','','jd-row'),main=el('div','','jd-body');
+   top.append(el('strong','Discover'),btn('Random',()=>{
+    const pool=rows.filter(r=>r.key!==key);if(pool.length)go(pool[Math.floor(Math.random()*pool.length)]);
+   }),btn('Close',()=>dialog.close()));
+   for(const t of ['Map','Backlinks','Topics','All pages','Saved','History']){
+    const b=btn(t,()=>open(t));b.setAttribute('aria-pressed',String(t===tab));tabs.append(b);
+   }
+   dialog.append(top,tabs,main);
+   if(!persistent)main.append(el('small','Browser storage unavailable. Changes are temporary.'));
+   const {by,incoming,out,topics}=model;
+   function list(records,why=()=>'',quote=()=>'',empty='No entries yet.'){
+    if(!records.length){main.append(el('p',empty));return}
+    if(offset>=records.length)offset=0;
+    for(const r of records.slice(offset,offset+10))main.append(card(r,why(r),quote(r)));
+    if(records.length>10){
+     const nav=el('div','','jd-row');
+     if(offset)nav.append(btn('Previous',()=>{offset-=10;draw()}));
+     nav.append(el('small',(offset+1)+'–'+Math.min(records.length,offset+10)+' of '+records.length));
+     if(offset+10<records.length)nav.append(btn('Next',()=>{offset+=10;draw()}));
+     main.append(nav);
+    }
+   }
+   if(tab==='Saved'||tab==='History'){
+    const hist=tab==='History',shelf=hist?recent:saved;
+    main.append(el('small','Stored in this browser on '+location.hostname+'.'));
+    if(hist){
+     const actions=el('div','','jd-row');
+     actions.append(btn(paused()?'Resume history':'Pause history',()=>{persistent=off.put(paused()?[]:['yes']);draw()}),btn('Clear history',()=>{persistent=recent.put([]);draw()}));main.append(actions);
+    }
+    list(shelf.get().map(k=>by.get(k)).filter(Boolean),undefined,undefined,hist?'No reading history.':'Use Save on a page to keep it here.');
+   }else if(tab==='Topics'){
+    if(!topic){
+     const tags=el('div','','jd-row');
+     for(const [t,group] of [...topics].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0])))tags.append(btn('#'+t+' · '+group.length,()=>open('Topics',t)));
+     main.append(tags.childElementCount?tags:el('p','No public tags yet.'));
+    }else{
+     const url=new URL(me.url);url.searchParams.set('topic',topic);
+     const share=el('a','Permalink');share.href=url.href;
+     const row=el('div','','jd-row');row.append(el('strong','#'+topic),share);
+     for(const f of ['All','Posts','Notes']){
+      const b=btn(f,()=>{filter=f;offset=0;draw()});b.setAttribute('aria-pressed',String(filter===f));row.append(b);
+     }
+     main.append(row);list(topics.get(topic).filter(r=>filter==='All'||filter.toLowerCase()===r.kind+'s').sort((a,b)=>String(b.date).localeCompare(String(a.date))));
+    }
+   }else if(tab==='All pages'){
+    list([...rows].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))));
+   }else if(tab==='Backlinks'){
+    const links=incoming.get(key);main.append(el('strong','Links to '+me.title));
+    list([...links.keys()].map(k=>by.get(k)),r=>links.get(r.key)?'Mention':'Excerpt',r=>links.get(r.key),'No other indexed page links here yet.');
+   }else{
+    const ins=incoming.get(focus.key),outs=out.get(focus.key);
+    const near=[...new Set([...ins.keys(),...outs.keys()])].map(k=>by.get(k));
+    const similar=rows.filter(r=>r!==focus&&!near.includes(r)&&r.tags.some(t=>focus.tags.includes(t)));
+    const group=[...near,...similar];
+    const why=r=>ins.has(r.key)?outs.has(r.key)?'Mutual':'Links here':outs.has(r.key)?'Linked from here':'Shared tag';
+    const title=el('div','','jd-row');title.append(el('strong',focus.title));
+    if(focus!==me)title.append(btn('Read',()=>go(focus)),btn('Reset',()=>{focus=me;open('Map')}));
+    main.append(title);
+    if(group.length){
+     const visible=group.slice(offset,offset+10);
+     const plot=el('div','','jd-plot');
+     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+     svg.setAttribute('viewBox','0 0 600 320');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('aria-hidden','true');plot.append(svg);
+     function node(r,x,y,center){
+      const n=btn(r.title,()=>{if(center)go(r);else{focus=r;open('Map')}},center?'jd-node jd-center':'jd-node');
+      n.style.left=x/6+'%';n.style.top=y/3.2+'%';n.title=r.title+' · '+(center?'Read':why(r));plot.append(n);
+     }
+     visible.forEach((r,i)=>{
+      const left=i%2===0,count=left?Math.ceil(visible.length/2):Math.floor(visible.length/2);
+      const x=left?95:505,y=(Math.floor(i/2)+.5)*320/count;
+      const line=document.createElementNS(svg.namespaceURI,'line');
+      for(const [k,v] of Object.entries({x1:300,y1:160,x2:x,y2:y,stroke:'currentColor','stroke-dasharray':why(r)==='Shared tag'?'5 5':'none'}))line.setAttribute(k,v);
+      svg.append(line);node(r,x,y,false);
+     });
+     node(focus,300,160,true);main.append(plot,el('small','Select a title to explore. Solid lines show links. Dashes show shared tags.'));
+    }
+    list(group,why,r=>ins.get(r.key),'No connections yet. Try Topics or Random.');
+   }
+   dialog.scrollTop=0;
+   if(dialog.open)tabs.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+  }
+  const topicName=new URLSearchParams(location.search).get('topic');
+  if(topicName&&rows.some(r=>r.tags.includes(topicName)))open('Topics',topicName);
+ }
+ a.addEventListener('jd-ready',ready,{signal});ready();
+}
+
 let article,cleanup=()=>{},settings,outline;
 function setup(){
  const next=doc.querySelector('.note-main')||(body.dataset.page==='post'&&(!body.dataset.publish||body.dataset.publish<=nowStamp())?doc.querySelector('article.article'):null);
@@ -2410,6 +2653,7 @@ function setup(){
  (a.querySelector(':scope > .meta')||meta)?.after(controls);
  const toggle=button('Reading',()=>{outline.hidden=true;settings.hidden=!settings.hidden;toggle.setAttribute('aria-expanded',String(!settings.hidden))});
  controls.append(toggle);
+ jdStart(a,controls,openPanel,ac.signal);
  const focus=button('Hestia Focus',()=>setFocus(!body.classList.contains('jr-clean')));
  function setFocus(yes){body.classList.toggle('jr-clean',yes);focus.setAttribute('aria-pressed',yes);focus.textContent=yes?'Exit focus':'Hestia Focus';ask()}
  const side=button('Open links in panels',()=>{linksInPanel=!linksInPanel;side.setAttribute('aria-pressed',linksInPanel)});
