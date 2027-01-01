@@ -42,7 +42,7 @@ if (/^button:/i.test(alt)) {
 return '<img class="web-button" src="' + esc(fixLink(url)) + '" alt="' + esc(alt.replace(/^button:\s*/i, "")) + '" width="88" height="31" loading="lazy">';
 }
 
-return '<img src="' + esc(fixLink(url)) + '" alt="' + esc(alt) + '" loading="lazy">';
+return '<img' + (typeof window!=="undefined" && window.jeffnetImageAttrs ? window.jeffnetImageAttrs(fixLink(url)) : "") + ' src="' + esc(fixLink(url)) + '" alt="' + esc(alt) + '" loading="lazy">';
 }
 
 /* ---------- Links between notes ---------- */
@@ -779,7 +779,7 @@ fallback();
     const view = build();
     const big = view.querySelector("img");
 
-    big.src = img.currentSrc || img.src;
+    big.src = img.src || img.currentSrc;
     big.alt = img.alt || "";
     view.querySelector("figcaption").textContent = img.alt || "";
     view.classList.toggle("single", group.length < 2);
