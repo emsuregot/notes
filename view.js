@@ -2563,6 +2563,352 @@ body.jr-reading :is(.pa-library,.pa-tl,.side-library,.note-contents) :is(summary
 }
 body.jr-reading :is(.pa-library,.pa-tl,.side-library,.note-contents) :is(.is-current>a,a[aria-current]){font-style:italic;color:var(--text)}
 @media(prefers-reduced-motion:reduce){body.jr-reading :is(.jh-page,.jh-bar) :is(button,a){transition:none!important}}
+/* Three lines of body text tall, the width of the text. One hairline per day;
+   a day with notes stands taller, new notes in ink and updates in rust above. */
+.p1-calendar {
+  --p1-pitch: 6px;
+  --p1-labels: 1.05rem;
+  --p1-pad: 0px;
+  position: relative;
+  height: 4.8rem;
+  margin: 1.4rem 0 0.6rem;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.p1-calendar[data-state="error"] {
+  display: none;
+}
+
+.p1-scroll {
+  --fade-l: 0px;
+  --fade-r: 0px;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  outline: none;
+  cursor: default;
+  -webkit-mask-image: var(--p1-mask);
+  mask-image: var(--p1-mask);
+  --p1-mask: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--fade-l),
+    #000 calc(100% - var(--fade-r)),
+    transparent 100%
+  );
+}
+.p1-scroll::-webkit-scrollbar {
+  display: none;
+}
+.p1-scroll[data-start] {
+  --fade-l: 2rem;
+}
+.p1-scroll[data-end] {
+  --fade-r: 2rem;
+}
+.p1-scroll[data-dragging] {
+  cursor: grabbing;
+}
+.p1-calendar:has(.p1-scroll:focus-visible) {
+  box-shadow: 0 1px 0 var(--gold);
+}
+
+.p1-track {
+  position: relative;
+  height: 100%;
+}
+
+.p1-d {
+  position: absolute;
+  bottom: var(--p1-labels);
+  left: calc(var(--p1-pad) + var(--i) * var(--p1-pitch));
+  width: var(--p1-pitch);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2px;
+  transform-origin: 50% 100%;
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.p1-d > i {
+  display: block;
+  width: 2px;
+  flex: none;
+}
+.p1-d > .p1-t {
+  width: 1px;
+  height: 5px;
+  background: color-mix(in srgb, var(--gray) 50%, transparent);
+}
+.p1-d[data-m] > .p1-t {
+  height: 9px;
+  background: var(--gray);
+}
+.p1-d > .p1-n {
+  background: var(--darkgray);
+}
+.p1-d > .p1-u {
+  background: var(--rust);
+}
+.p1-d.on > .p1-t {
+  background: var(--gold);
+}
+.p1-calendar[data-touch] .p1-d[data-a] {
+  scroll-snap-align: center;
+}
+.p1-calendar[data-touch] .p1-scroll {
+  scroll-snap-type: x proximity;
+}
+
+.p1-m {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--p1-pad) + var(--i) * var(--p1-pitch) + 2px);
+  font: 12.5px/1 var(--fell-sc);
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.p1-cursor {
+  position: absolute;
+  top: 0;
+  bottom: var(--p1-labels);
+  left: var(--p1-pad);
+  width: 4px;
+  background: color-mix(in srgb, var(--gold) 28%, transparent);
+  transform: translateX(calc(var(--c, 0) * var(--p1-pitch) + 1px));
+  transition:
+    transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 120ms;
+  opacity: 0;
+  pointer-events: none;
+}
+.p1-calendar[data-active] .p1-cursor {
+  opacity: 1;
+}
+/* Under a finger the days move and the cursor stays at the centre. */
+.p1-calendar[data-touch] .p1-cursor {
+  display: none;
+}
+.p1-calendar[data-touch]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: var(--p1-labels);
+  left: calc(50% - 2px);
+  width: 4px;
+  background: color-mix(in srgb, var(--gold) 28%, transparent);
+  opacity: 0;
+  transition: opacity 120ms;
+  pointer-events: none;
+}
+.p1-calendar[data-touch][data-active]::after {
+  opacity: 1;
+}
+
+.p1-card {
+  position: absolute;
+  z-index: 20;
+  bottom: calc(100% + 0.3rem);
+  left: var(--x, 0px);
+  width: max-content;
+  max-width: min(24rem, 100%);
+  max-height: 13rem;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 0.4rem 0.65rem 0.45rem;
+  background: var(--light);
+  border: 1px solid var(--hair);
+  font: 15px/1.35 var(--fell);
+  color: var(--dark);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 120ms,
+    visibility 0s 120ms;
+}
+.p1-calendar[data-active] .p1-card {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 120ms;
+}
+.p1-calendar[data-pinned] .p1-card,
+.p1-calendar[data-touch] .p1-card {
+  pointer-events: auto;
+}
+.p1-card time {
+  display: block;
+  font: 12.5px/1.3 var(--fell-sc);
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+.p1-card ul {
+  list-style: none;
+  margin: 0.15rem 0 0;
+  padding: 0;
+}
+.p1-card li {
+  margin: 0;
+  padding: 0;
+}
+.p1-card li + li {
+  margin-top: 0.12rem;
+}
+.p1-card a {
+  display: block;
+  color: var(--dark);
+  font-weight: 400;
+  background: none;
+  text-decoration: none;
+}
+.p1-card a:hover,
+.p1-card a:focus-visible {
+  color: var(--rust);
+}
+.p1-k {
+  font: 12.5px/1 var(--fell-sc);
+  letter-spacing: 0.04em;
+  margin-right: 0.45em;
+  color: var(--darkgray);
+}
+.p1-k[data-k="1"] {
+  color: var(--rust);
+}
+.p1-sub {
+  color: var(--muted);
+  font-style: italic;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .p1-d,
+  .p1-cursor,
+  .p1-card {
+    transition: none !important;
+  }
+}
+
+/* Upside down, as the toolbar drops it: months along the top, days hanging
+   from them, the card below. */
+.p1-calendar[data-dir="down"] {
+  margin: 0;
+}
+.p1-calendar[data-dir="down"] .p1-d {
+  top: var(--p1-labels);
+  bottom: auto;
+  flex-direction: column;
+  transform-origin: 50% 0;
+}
+.p1-calendar[data-dir="down"] .p1-m {
+  top: 0;
+  bottom: auto;
+}
+.p1-calendar[data-dir="down"] .p1-cursor,
+.p1-calendar[data-dir="down"][data-touch]::after {
+  top: var(--p1-labels);
+  bottom: 0;
+}
+.p1-calendar[data-dir="down"] .p1-card {
+  top: calc(100% + 0.3rem);
+  bottom: auto;
+}
+
+/* The drop opens below the header rule and pushes the page down: its row grows
+   from nothing while the strip slides out from under the rule. No ground or
+   rules of its own, so once open it reads as part of the page. */
+.p1-drop {
+  --p1-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 300ms var(--p1-ease),
+    visibility 0s 300ms;
+}
+.p1-drop[data-open] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows 300ms var(--p1-ease);
+}
+.p1-panel {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+/* Clipped only while it moves, so the card can hang over the page once open. */
+.p1-drop[data-settled] .p1-panel {
+  overflow: visible;
+}
+.p1-panel > .p1-calendar {
+  margin: 0.9rem 0 0.4rem;
+  opacity: 0;
+  transform: translateY(-100%);
+  transition:
+    transform 300ms var(--p1-ease),
+    opacity 220ms;
+}
+.p1-drop[data-open] .p1-panel > .p1-calendar {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .p1-drop,
+  .p1-panel > .p1-calendar {
+    transition: none !important;
+  }
+}
+
+body.jr-reading{
+ --p1-rust:#94554b;--p1-focus:#b98434;
+}
+html[data-theme=dark] body.jr-reading{--p1-rust:#e29d91;--p1-focus:#e3b56d}
+@media(prefers-color-scheme:dark){html:not([data-theme=light]) body.jr-reading{--p1-rust:#e29d91;--p1-focus:#e3b56d}}
+body.jr-reading .p1-drop{
+ --light:var(--bg);--hair:var(--border);--darkgray:var(--text);--dark:var(--text);
+ --gray:var(--muted);--gold:var(--p1-focus);--rust:var(--p1-rust);
+ --fell:var(--p0-serif);--fell-sc:var(--p0-serif);
+ position:relative;z-index:11;letter-spacing:normal;word-spacing:normal;min-width:0;
+}
+.jr-reading .p1-calendar{font:14px/1.5 var(--p0-serif);color:var(--muted)}
+.jr-reading .p1-calendar :is(.p1-m,.p1-k,time){font-variant-caps:small-caps}
+.jr-reading .p1-calendar .p1-m:last-child{transform:translateX(-75%)}
+.jr-reading .p1-calendar .p1-card{border-radius:0;background:var(--bg);box-shadow:0 5px 14px #0001;overflow-wrap:anywhere}
+.jr-reading .p1-card ul,.jr-reading .p1-card ul li{padding:0;list-style:none;font:15px/1.35 var(--p0-serif);letter-spacing:normal}
+.jr-reading .p1-card li a{font:inherit;text-decoration:none;letter-spacing:normal;color:var(--text)}
+.jr-reading .p1-card li a:is(:hover,:focus-visible){color:var(--p1-rust)}
+body.jr-reading .jh-bar button.p1-toggle:is(:hover,[aria-expanded=true]){background:none;color:var(--p1-rust)}
+body.jr-reading .jh-page>.meta.jh-meta{position:relative;overflow:visible;z-index:5}
+body.jr-reading .jh-page>.jh-meta>button:is(:hover,[aria-expanded=true]){color:var(--text);background:#8881;border-radius:0}
+body.jr-reading .jh-page>.jh-meta>.p1-drawer{
+ position:absolute;inset:calc(100% + 1px) -1px auto;box-sizing:border-box;display:grid;gap:6px;
+ padding:12px 14px;white-space:normal;text-align:left;max-height:min(42vh,320px);overflow:auto;
+ background:var(--bg);border:1px solid var(--border);border-top:0;border-bottom-color:var(--text);
+ box-shadow:0 5px 12px #0001;color:var(--text);font:13px/1.5 var(--p0-sans);animation:p1-show 160ms var(--p0-ease)
+}
+body.jr-reading .jh-page>.jh-meta>.p1-drawer[hidden]{display:none}
+.p1-drawer .p1-row{display:grid;grid-template-columns:minmax(90px,25%) 1fr;gap:10px;overflow-wrap:anywhere}
+.p1-row>span:first-child,.p1-drawer strong{font:12px/1.6 var(--p0-mono);color:var(--muted)}
+body.jr-reading .jh-meta .p1-drawer a{font:17px/1.3 var(--p0-serif);color:var(--accent,var(--text));overflow-wrap:anywhere}
+body.jr-reading .jh-meta .p1-drawer button{justify-self:start;font:12px/1.4 var(--p0-mono)}
+@keyframes p1-show{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+body.jr-reading :is(.note-contents,.pa-tl) .j6-section{position:relative;padding-bottom:6px}
+body.jr-reading :is(.note-contents,.pa-tl) .j6-section::before{content:"";position:absolute;bottom:0;left:0;width:100%;height:2px;background:var(--accent,#87b094);transform-origin:left;transform:scaleX(var(--p1-progress,0));transition:transform 120ms ease-out}
+body.jr-reading :is(.note-contents,.pa-tl) li:has(>a[aria-current=location])::before{width:3px;background:var(--p1-focus)}
+body.jr-reading :is(.note-contents,.pa-tl) a[aria-current=location]{font-style:italic;color:var(--text)}
+body.jr-reading :is(.note-contents,.pa-tl,.pa-library,.side-library) a{transition:color 160ms ease}
+body.jr-reading :is(.pa-library,.side-library) li.is-current>a{box-shadow:inset 2px 0 var(--p1-focus);padding-inline-start:8px}
+body.jr-reading .j6-section::after{transition:transform 300ms var(--p0-ease)}
+body.jr-reading .j6-section[aria-expanded=false]::after{content:"⌄";transform:rotate(-90deg)}
+@media(prefers-reduced-motion:reduce){
+ body.jr-reading .jh-meta .p1-drawer{animation:none!important}
+ body.jr-reading .j6-section::before,body.jr-reading .j6-section::after,body.jr-reading :is(.pa-tl,.note-contents,.side-library,.pa-library) a{transition:none!important}
+}
+@media print{body.jr-reading .p1-drop,body.jr-reading .jh-meta .p1-drawer{display:none!important}}
 `;
 doc.head.append(style);
 let stack,bar,tabs,entries=[],current,originator,linksInPanel=false;
@@ -2783,7 +3129,7 @@ function jdStart(a,controls,panel,signal){
   controls.append(launch,bookmark);
   if(a.tagName){
    model=jdModel(rows);
-   a.jhMap={count:new Set([...model.out.get(key).keys(),...model.incoming.get(key).keys()]).size,open:()=>launch.click()};
+   a.jhMap={rows,model,key,count:new Set([...model.out.get(key).keys(),...model.incoming.get(key).keys()]).size,open:()=>launch.click()};
   }
   if(a.querySelector){
    const meta=a.querySelector(':scope > .meta');
@@ -2994,6 +3340,461 @@ function jdStart(a,controls,panel,signal){
  a.addEventListener('jd-ready',ready,{signal});ready();
 }
 
+/*
+JEFFNET P1 adapts the ewan-timeline client and styles from Ewan Pedersen’s ewan.my, snapshot e2ee5ee3e4f7715095521ef6216335225c2fdec4. Source https://github.com/Gassandrid/ewan.my
+
+MIT License
+
+Copyright (c) 2021 jackyzha0
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+// Activity dates are civil dates, independent of the visitor's UTC offset.
+function p1Calendar(rows,limit){
+ const seen=new Set(),notes=[],events=[];
+ const valid=d=>typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)&&d<=limit&&!!jhDate(d);
+ for(const row of rows){
+  if(!['post','note'].includes(row.kind)||!row.key||seen.has(row.key))continue;
+  if([row,row.props].some(x=>x&&(['private','unlisted','hidden','draft','disabled'].some(k=>/^(true|1|yes)$/i.test(String(x[k]).trim()))||['publish','public','published','enabled'].some(k=>/^(false|0|no)$/i.test(String(x[k]).trim()))||/^(scheduled|private|draft|unlisted|hidden|disabled)$/i.test(String(x.status||x.visibility||'').trim()))))continue;
+  if(String(row.folder||'').split('/').some(k=>k.trim().toLowerCase()==='private'))continue;
+  const start=String(row.date||'').slice(0,10);
+  if(start&&!valid(start))continue;
+  seen.add(row.key);
+  const edits=new Map();
+  for(const [day,label] of j7Log(row)){
+   if(valid(day)&&(!start||day>start)&&!edits.has(day))edits.set(day,label==='Last updated'?'':String(label).slice(0,100));
+  }
+  if(!start&&!edits.size)continue;
+  const id=notes.push([row.url,row.title,row.kind])-1;
+  if(start)events.push([start,0,id]);
+  for(const [day,label] of edits)events.push([day,1,id,label]);
+ }
+ return {notes,events:events.sort((x,y)=>x[0].localeCompare(y[0])||x[1]-y[1])};
+}
+function p1Activity(a,bar,toggle,signal){
+ const DAY=864e5,PITCH=6,MONTHS='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+ const today=()=>{const d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/DAY};
+ const dayIndex=s=>Date.parse(s+'T00:00:00Z')/DAY;
+ const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const seg=(n,base,cap)=>Math.min(cap,Math.round(base*(.1+.9*Math.sqrt(n))));
+ const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
+ const on=(node,type,fn,opts={})=>node.addEventListener(type,fn,{...opts,signal});
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+ function go(url,e){
+  const link=el('a');link.href=url;
+  if(e.ctrlKey||e.metaKey){link.target='_blank';link.rel='noopener'}
+  root.append(link);link.click();link.remove();
+ }
+ const drop=el('div','p1-drop'),panel=el('div','p1-panel'),root=el('div','p1-calendar');
+ drop.id='p1-calendar-panel';root.dataset.dir='down';panel.append(root);drop.append(panel);bar.after(drop);
+ toggle.classList.remove('jh-read');toggle.classList.add('p1-toggle');
+ toggle.title='Writing timeline';toggle.setAttribute('aria-label',toggle.title);
+ toggle.setAttribute('aria-controls',drop.id);toggle.setAttribute('aria-expanded','false');
+ let built=false,settle=0,reset=()=>{};
+ const isOpen=()=>drop.hasAttribute('data-open');
+ function set(open){
+  clearTimeout(settle);
+  drop.removeAttribute('data-settled');
+  drop.toggleAttribute('data-open',open);drop.inert=!open;
+  toggle.setAttribute('aria-expanded',String(open));
+  if(!open){reset();return}
+  if(!built){
+   const limit=new Date(today()*DAY).toISOString().slice(0,10);
+   const data=p1Calendar(a.jhMap.rows,limit);
+   if(!data.events.length)root.textContent='No dated writing available.';
+   else build(root,data,on);
+   built=true;
+  }
+  root.querySelector('.p1-scroll')?.focus({preventScroll:true});
+  settle=setTimeout(()=>drop.setAttribute('data-settled',''),reduce.matches?0:320);
+ }
+ toggle.onclick=()=>set(!isOpen());
+ on(doc,'keydown',e=>{
+  if(!isOpen()||e.key!=='Escape'||doc.querySelector('dialog[open]')||e.target?.closest?.('.jh-meta,.jr-settings,.jr-outline'))return;
+  e.preventDefault();e.stopPropagation();
+  if(root.hasAttribute('data-active')){reset();root.querySelector('.p1-scroll')?.focus({preventScroll:true});return}
+  set(false);toggle.focus({preventScroll:true});
+ },{capture:true});
+ signal.addEventListener('abort',()=>{clearTimeout(settle);drop.remove()},{once:true});
+ // Adapted from Ewan Pedersen's ewan-timeline client, see NOTICE.txt.
+ function build(root, json, on) {
+    const { notes, events } = json
+    if (!events.length) throw new Error("empty")
+    const first = Math.min(dayIndex(events[0][0]),today()-Math.max(119,Math.ceil(root.clientWidth/PITCH)))
+    if(today()-first>36525){
+      root.style.overflow='auto'
+      for(const [day,,id] of [...events].reverse()){
+       const line=el('div'),l=el('a','',notes[id][1]);l.href=notes[id][0];line.append(day+' · ',l);root.append(line)
+      }
+      return
+    }
+    const n = Math.max(today(), dayIndex(events.at(-1)[0])) - first + 1
+    const days = new Array(n).fill(null)
+    for (const [iso, k, note, label, anchor] of events) {
+      const i = dayIndex(iso) - first
+      if (i >= 0 && i < n) (days[i] ??= []).push({ k, note, label, anchor })
+    }
+
+    let html = ""
+    for (let i = 0; i < n; i++) {
+      const date = new Date((first + i) * DAY)
+      const month = date.getUTCDate() === 1
+      const list = days[i]
+      let inner = '<i class="p1-t"></i>'
+      if (list) {
+        const created = list.filter((e) => !e.k).length
+        const updated = list.length - created
+        inner =
+          (created ? `<i class="p1-n" style="height:${seg(created, 11, 34)}px"></i>` : "") +
+          (updated ? `<i class="p1-u" style="height:${seg(updated, 8, 12)}px"></i>` : "")
+      }
+      html += `<span class="p1-d" style="--i:${i}"${list ? " data-a" : ""}${month ? " data-m" : ""}>${inner}</span>`
+      const m = date.getUTCMonth()
+      const roomy = i === 0 && 32 - date.getUTCDate() > 10
+      if (month || roomy) {
+        const text =
+          m === 0
+            ? date.getUTCFullYear()
+            : i === 0
+              ? `${MONTHS[m]} ${date.getUTCFullYear()}`
+              : MONTHS[m]
+        html += `<span class="p1-m" style="--i:${i}">${text}</span>`
+      }
+    }
+
+    root.innerHTML =
+      `<div class="p1-scroll" tabindex="0" role="group" aria-label="Notes by day">` +
+      `<div class="p1-track" style="width:calc(var(--p1-pad) * 2 + ${n} * var(--p1-pitch))">` +
+      `<span class="p1-cursor"></span>${html}</div></div>` +
+      `<div class="p1-card" aria-live="polite"></div>`
+    const scroll = root.querySelector(".p1-scroll")
+    const track = root.querySelector(".p1-track")
+    const card = root.querySelector(".p1-card")
+    const dayEls = track.querySelectorAll(".p1-d")
+    const touch = matchMedia("(hover: none)").matches
+    const active = days.flatMap((d, i) => (d ? [i] : []))
+    let pad = 0
+    let sel = -1
+    let pinned = false
+    let hoverX = null
+    let lifted = []
+
+    const href = (e) => notes[e.note][0]
+    const dayAt = (x) =>
+      clamp(Math.floor((x - track.getBoundingClientRect().left - pad) / PITCH), 0, n - 1)
+    // Days with notes pull the cursor from two days away.
+    const snap = (i) => {
+      if (days[i]) return i
+      for (let d = 1; d <= 2; d++) {
+        if (days[i - d]) return i - d
+        if (days[i + d]) return i + d
+      }
+      return i
+    }
+
+    function lift(c) {
+      for (const el of lifted) el.style.transform = ""
+      lifted = []
+      if (c < 0) return
+      for (let d = -4; d <= 4; d++) {
+        const el = dayEls[c + d]
+        if (!el) continue
+        el.style.transform = `scaleY(${(1 + 0.25 * Math.exp(-(d * d) / 3)).toFixed(3)})`
+        lifted.push(el)
+      }
+    }
+
+    function place() {
+      if (sel < 0) return
+      const x = pad + sel * PITCH + PITCH / 2 - scroll.scrollLeft
+      const width = card.offsetWidth
+      root.style.setProperty("--x", `${clamp(x - width / 2, 0, root.clientWidth - width)}px`)
+    }
+
+    function render(i) {
+      const date = new Date((first + i) * DAY)
+      const list = days[i] ?? []
+      card.innerHTML =
+        `<time>${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}</time>` +
+        (list.length
+          ? `<ul>${list
+              .map((e) => {
+                const sub = e.k && e.label && !/^update$/i.test(e.label) ? e.label : ""
+                return (
+                  `<li><a href="${esc(href(e))}"><span class="p1-k" data-k="${e.k}">${e.k ? "update" : notes[e.note][2]==="note"?"new note":"new post"}</span>` +
+                  `${esc(notes[e.note][1])}${sub ? `<span class="p1-sub"> — ${esc(sub)}</span>` : ""}</a></li>`
+                )
+              })
+              .join("")}</ul>`
+          : "")
+      card.scrollTop = 0
+    }
+
+    function select(i) {
+      if (i === sel) return false
+      dayEls[sel]?.classList.remove("on")
+      sel = i
+      lift(i)
+      if (i < 0) {
+        delete root.dataset.active
+        return true
+      }
+      dayEls[i].classList.add("on")
+      root.style.setProperty("--c", String(i))
+      render(i)
+      root.dataset.active = ""
+      place()
+      return true
+    }
+
+    const unpin = () => {
+      pinned = false
+      delete root.dataset.pinned
+    }
+
+    reset=()=>{unpin();hoverX=null;select(-1);delete root.dataset.engaged}
+    function activate(i, event) {
+      const list = days[i]
+      if (pinned && i === sel) return unpin()
+      unpin()
+      if (list?.length === 1) return go(href(list[0]), event)
+      select(i)
+      if (list) {
+        pinned = true
+        root.dataset.pinned = ""
+      }
+    }
+
+    function reveal(i) {
+      const x = pad + i * PITCH
+      if (touch) scroll.scrollLeft = i * PITCH
+      else if (x < scroll.scrollLeft + 24 || x > scroll.scrollLeft + scroll.clientWidth - 24)
+        scroll.scrollLeft = x - scroll.clientWidth / 2
+    }
+
+    const edges = () => {
+      const max = scroll.scrollWidth - scroll.clientWidth
+      scroll.toggleAttribute("data-start", scroll.scrollLeft > 1)
+      scroll.toggleAttribute("data-end", scroll.scrollLeft < max - 1)
+    }
+
+    const setPad = () => {
+      pad = touch ? Math.max(0, scroll.clientWidth / 2 - PITCH / 2) : 0
+      root.style.setProperty("--p1-pad", `${pad}px`)
+    }
+
+    if (touch) root.dataset.touch = ""
+    setPad()
+    scroll.scrollLeft = scroll.scrollWidth
+    edges()
+    root.dataset.state = "ready"
+
+    on(window, "resize", () => {
+      setPad()
+      edges()
+      place()
+    })
+    on(document, "pointerdown", (e) => {
+      if (root.contains(e.target)) return
+      unpin()
+      select(-1)
+    })
+
+    let frame = 0
+    signal.addEventListener("abort",()=>cancelAnimationFrame(frame),{once:true})
+    on(
+      scroll,
+      "scroll",
+      () => {
+        if (frame) return
+        frame = requestAnimationFrame(() => {
+          frame = 0
+          edges()
+          if (touch) {
+            if (!root.hasAttribute("data-engaged")) return
+            const i = clamp(Math.round(scroll.scrollLeft / PITCH), 0, n - 1)
+            select(i)
+          } else if (hoverX !== null && !pinned) select(snap(dayAt(hoverX)))
+          else place()
+        })
+      },
+      { passive: true },
+    )
+
+    if (touch) {
+      on(scroll, "touchstart", () => (root.dataset.engaged = ""), { passive: true })
+      on(scroll, "click", (e) => {
+        root.dataset.engaged = ""
+        const i = snap(dayAt(e.clientX))
+        if (i === sel && days[i]?.length === 1) return go(href(days[i][0]), e)
+        scroll.scrollTo({ left: i * PITCH, behavior: reduce.matches?"auto":"smooth" })
+        select(i)
+      })
+    } else {
+      let drag = null
+      on(scroll, "pointerdown", (e) => {
+        if (e.pointerType === "touch" || e.button !== 0) return
+        drag = { x: e.clientX, left: scroll.scrollLeft, moved: false }
+      })
+      on(scroll, "pointermove", (e) => {
+        if (e.pointerType === "touch") return
+        hoverX = e.clientX
+        if (drag) {
+          const dx = e.clientX - drag.x
+          if (!drag.moved && Math.abs(dx) > 4) {
+            drag.moved = true
+            scroll.dataset.dragging = ""
+            scroll.setPointerCapture(e.pointerId)
+          }
+          if (drag.moved) {
+            scroll.scrollLeft = drag.left - dx
+            return
+          }
+        }
+        if (!pinned) select(snap(dayAt(e.clientX)))
+      })
+      on(scroll,"pointercancel",()=>{drag=null;delete scroll.dataset.dragging})
+      on(scroll, "pointerup", (e) => {
+        if (e.pointerType === "touch") return
+        const d = drag
+        drag = null
+        delete scroll.dataset.dragging
+        if (d && !d.moved) activate(snap(dayAt(e.clientX)), e)
+      })
+      on(scroll, "pointerleave", (e) => {
+        if (e.pointerType === "touch" || drag?.moved) return
+        hoverX = null
+        if (!pinned) select(-1)
+      })
+    }
+
+    on(scroll, "keydown", (e) => {
+      let i = -1
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        const dir = e.key === "ArrowRight" ? 1 : -1
+        const from = sel >= 0 ? sel : dir > 0 ? -1 : n
+        i =
+          dir > 0 ? (active.find((a) => a > from) ?? -1) : (active.findLast((a) => a < from) ?? -1)
+      } else if (e.key === "Home") i = active[0]
+      else if (e.key === "End") i = active.at(-1)
+      else if (e.key === "Enter" && sel >= 0) {
+        e.preventDefault()
+        activate(sel, e)
+        if (pinned) card.querySelector("a")?.focus()
+        return
+      } else if (e.key === "Escape") {
+        unpin()
+        select(-1)
+        return
+      } else return
+      e.preventDefault()
+      if (i < 0) return
+      unpin()
+      reveal(i)
+      select(i)
+    })
+    on(root, "keydown", (e) => {
+      if (e.key !== "Escape" || !card.contains(e.target)) return
+      unpin()
+      scroll.focus()
+    })
+    on(root, "focusout", (e) => {
+      if (root.contains(e.relatedTarget)) return
+      unpin()
+      if (hoverX === null) select(-1)
+    })
+  }
+
+
+}
+function p1Details(a,meta,item,signal){
+ const drawer=el('span','p1-drawer');
+ drawer.id='p1-article-info';drawer.setAttribute('role','region');drawer.hidden=true;
+ let current=null,pinned=false,timer;
+ const stop=()=>clearTimeout(timer);
+ function close(){
+  stop();current?.setAttribute('aria-expanded','false');current=null;pinned=false;
+  drawer.hidden=true;
+ }
+ function delay(){stop();timer=setTimeout(()=>{if(!pinned)close()},150)}
+ function trigger(b,label,fill){
+  b.setAttribute('aria-controls',drawer.id);b.setAttribute('aria-label',label);b.setAttribute('aria-expanded','false');
+  function open(){
+   stop();if(current===b)return;
+   close();current=b;b.setAttribute('aria-expanded','true');
+   drawer.setAttribute('aria-label',label);drawer.replaceChildren();fill();drawer.hidden=false;
+  }
+  b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!pinned)open()};
+  b.onpointerleave=delay;
+  b.onfocus=()=>{if(b.matches(':focus-visible'))open()};
+  b.onclick=()=>{if(pinned&&current===b){close();return}open();pinned=true};
+ }
+ function line(label,value){
+  const row=el('span','p1-row');row.append(el('span','',label),el('span','',value));drawer.append(row);
+ }
+ const date=meta.querySelector('time'),stats=meta.querySelector('.jh-stats'),graph=meta.querySelector('.jh-map');
+ if(date){
+  const b=button('',()=>{});b.className='p1-date';date.replaceWith(b);b.append(date);date.removeAttribute('title');
+  trigger(b,'Publication history · '+date.textContent,()=>{
+   line('Published',date.textContent+(item.time?' · '+item.time:''));
+   if(jhDate(item.updated))line('Modified on',jhDate(item.updated));
+   for(const [when,label] of j7Log(item)){
+    if(jhDate(when)&&!['Published','Last updated'].includes(label))line(jhDate(when),label);
+   }
+  });
+ }
+ if(stats){
+  const b=button(stats.textContent,()=>{});b.className='p1-stats';stats.replaceWith(b);
+  trigger(b,'Reading details · '+b.textContent,()=>{
+   line('Length',item.words.toLocaleString()+' words · '+b.textContent);
+   if(j7Stage(item))line('Stage',j7Stage(item));
+   if(item.category||item.folder)line('Filed under',String(item.category||item.folder));
+   const sections=[...a.querySelectorAll(':scope > h2,:scope > h3')];
+   if(sections.length)line('Headings',String(sections.length));
+  });
+ }
+ if(graph){
+  graph.removeAttribute('title');
+  trigger(graph,'Connected pages · '+a.jhMap.count,()=>{
+   const {model,key}=a.jhMap;
+   for(const [label,edges] of [['Links here',model.incoming.get(key)],['Links from here',model.out.get(key)]]){
+    if(!edges.size)continue;
+    drawer.append(el('strong','',label+' · '+edges.size));
+    for(const id of edges.keys()){
+     const r=model.by.get(id);if(!r)continue;
+     const link=el('a','',r.title);link.href=r.url;drawer.append(link);
+    }
+   }
+   if(!a.jhMap.count)drawer.append(el('span','','No direct connections yet.'));
+   drawer.append(button('Open Discover ↗',()=>{close();a.jhMap.open()}));
+  });
+ }
+ meta.append(drawer);
+ drawer.onpointerenter=stop;drawer.onpointerleave=delay;
+ drawer.onfocusin=()=>{stop();pinned=true};
+ meta.onfocusout=e=>{if(!meta.contains(e.relatedTarget)&&!pinned)close()};
+ meta.onkeydown=e=>{if(e.key==='Escape'&&current){e.stopPropagation();e.preventDefault();const b=current;b.focus();close()}};
+ const outside=e=>{if(!meta.contains(e.target))close()};
+ doc.addEventListener('pointerdown',outside,{signal});doc.addEventListener('focusin',outside,{signal});
+ signal.addEventListener('abort',close,{once:true});
+}
+
 function jhDate(value){
  const v=String(value||'').slice(0,10);
  if(!/^\d{4}-\d\d-\d\d$/.test(v))return '';
@@ -3046,7 +3847,12 @@ function jhHeader(a,controls,signal){
  expand(false);
  doc.addEventListener('keydown',e=>{if(e.key==='Escape'&&a.classList.contains('jh-open')){expand(false);more.focus()}},{signal});
  doc.addEventListener('click',e=>{if(!more.contains(e.target)&&!e.target.closest('.jw-tools,.jr-controls'))expand(false)},{signal});
+ let timeline=false,details;
+ signal.addEventListener('abort',()=>details?.abort(),{once:true});
  function render(){
+  if(!timeline&&a.jhMap?.rows){
+   p1Activity(a,bar,read,signal);timeline=true;
+  }
   const item=a.jhItem;if(!item)return;
   let meta=a.querySelector(':scope > .meta');
   if(!meta){meta=el('p','meta');title.after(meta)}
@@ -3079,6 +3885,9 @@ function jhHeader(a,controls,signal){
    const b=button('',a.jhMap.open);b.className='jh-map';
    b.innerHTML='<svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M5 13l4-7m2 0 4 7"/><circle cx="10" cy="4" r="2.4"/><circle cx="4" cy="15" r="2.4"/><circle fill="currentColor" cx="16" cy="15" r="2.4"/></svg>';
    b.append(String(a.jhMap.count),'⌄');b.title='Discover · '+a.jhMap.count+' connected pages';b.setAttribute('aria-label',b.title);meta.append(b);
+  }
+  if(meta.nodeType===1){
+   details?.abort();details=new AbortController();p1Details(a,meta,item,details.signal);
   }
   const info=a.querySelector(':scope > .jw-tools .jw-info');
   if(info){info.textContent=[count,item.category].filter(Boolean).join(' · ');info.hidden=false}
@@ -3130,7 +3939,8 @@ function j6UI(a,controls,signal){
  for(const side of shell.querySelectorAll('.note-left,.note-side,.pa-left,.pa-right'))observer.observe(side,{childList:true,subtree:true});
  signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
  let last;
- return top=>{
+ return (top,progress)=>{
+  shell.style?.setProperty('--p1-progress',String(progress||0));
   let active;
   for(const [h,link] of headings){
    if(!h.isConnected||!h.getClientRects().length)continue;
@@ -3274,9 +4084,9 @@ function setup(){
   return {top,offset:top-r.top,length:Math.max(0,bottom-r.top-(view?view.clientHeight:innerHeight))};
  }
  function update(){
-  raf=0;const {top,offset,length}=bounds();spy6?.(top);
+  raf=0;const {top,offset,length}=bounds();
   last=length?Math.max(0,Math.min(1,offset/length)):0;
-  meter.style.transform='scaleX('+last+')';
+  spy6?.(top,last);meter.style.transform='scaleX('+last+')';
   if(!outline.hidden){
    let active=0;
    titles.forEach((h,i)=>{if(h.getClientRects().length&&h.getBoundingClientRect().top<=top+105)active=i});
