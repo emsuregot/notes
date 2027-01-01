@@ -981,6 +981,12 @@ var left = app.querySelector(".note-left");
 var box = app.querySelector(".comments-box");
 
 left.innerHTML = contentsHtml(app.querySelector(".note-main"));
+const real=index.find(n=>n.id===id);
+if(real){
+ const related=jwRelated(real,index);
+ jwWriting(app.querySelector('.note-main'),real,note.body,'https://notes.jeffnet.blog/'+encodeURIComponent(id),related);
+}
+
 
 if (box) { loadComments(box, id); }
 
@@ -1253,6 +1259,232 @@ return { close: close };
     scrollTimer = setTimeout(function () { document.documentElement.classList.remove("is-scrolling"); }, 700);
   }, { passive: true });
 
+function jwWriting(article,item,source,url,related=[]){
+ if(!article?.isConnected||article.dataset.jw)return;
+ const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
+ function btn(label,run){const b=el('button',label,'jw-button');b.type='button';b.onclick=run;return b}
+ const p=item.props||{},title=item.title||'Untitled',author=String(p.byline||'Juman Deep Bharati');
+ const layout=String(p.layout||item.type||'').toLowerCase();
+ article.dataset.jw=['essay','poetry','academic','photography','technical'].includes(layout)?layout:'default';
+ if(!document.getElementById('jw-styles')){
+  const styles=el('style',jwCSS());styles.id='jw-styles';document.head.append(styles);
+ }
+ for(const field of article.querySelectorAll(':scope > .props > div')){
+  if(['layout','signature','byline','dropcap'].includes(field.querySelector('dt')?.textContent.trim().toLowerCase()))field.hidden=true;
+ }
+ for(const box of article.querySelectorAll(':scope > .props'))if(!box.querySelector('div:not([hidden])'))box.hidden=true;
+ const prose=[...article.querySelectorAll(':scope > p:not(.meta,.crumbs,.aside)')];
+ const first=prose.find(x=>x.textContent.trim()&&!x.querySelector('img,iframe,video'));
+ if(first&&(p.dropcap===true||String(p.dropcap)==='true'||(layout==='essay'&&p.dropcap==null)))first.classList.add('jw-initial');
+ const walker=document.createTreeWalker(article,NodeFilter.SHOW_TEXT);
+ const parts=[];let node;
+ while((node=walker.nextNode()))if(node.data.includes('{{')&&!node.parentElement.closest('pre,code,a,button,math,.embed,.comments,.jb,.share,.props,.see-also'))parts.push(node);
+ for(const part of parts){
+  const frag=document.createDocumentFragment();let at=0;
+  for(const m of part.data.matchAll(/\{\{([^{}|\n]+)\|([^{}\n]+)\}\}/g)){
+   frag.append(part.data.slice(at,m.index));
+   const b=btn(m[1],()=>{const open=b.getAttribute('aria-expanded')!=='true';b.textContent=m[open?2:1];b.setAttribute('aria-expanded',String(open))});
+   b.classList.add('jw-expand');b.setAttribute('aria-expanded','false');frag.append(b);at=m.index+m[0].length;
+  }
+  if(at){frag.append(part.data.slice(at));part.replaceWith(frag)}
+ }
+ const end=el('div','','jw-end jr-end');
+ if(p.signature&&p.signature!=='false')end.append(el('div',String(p.signature)==='true'?author:String(p.signature),'jw-sign'));
+ if(related.length){
+  const row=el('nav','','jw-related');row.setAttribute('aria-label','Related notes');row.append(el('strong','Related notes'));
+  for(const n of related){const link=el('a',n.title);link.href='/'+encodeURIComponent(n.id);row.append(link)}
+  end.append(row);
+ }
+ const last=article.querySelector(':scope > .footnotes,:scope > .share,:scope > .comments,:scope > .see-also');
+ if(last)last.before(end);else article.append(end);
+ const words=jwCount(source),date=item.date||'',updated=item.updated||'';
+ const meta=article.querySelector(':scope > .meta');
+ const summary=[!meta&&date?'Published '+date:'',updated&&updated!==date?'Updated '+updated:'',words.toLocaleString()+' words',meta?.textContent.includes('min read')?'':Math.max(1,Math.ceil(words/210))+' min read'].filter(Boolean).join(' · ');
+ const tools=el('div','','jw-tools');
+ tools.append(el('span',summary,'jw-info'));
+ let selection='';
+ function capture(e){
+  if(e&&tools.contains(e.target))return;
+  const sel=window.getSelection();
+  if(sel&&!sel.isCollapsed&&article.contains(sel.anchorNode)&&article.contains(sel.focusNode))selection=sel.toString().trim().slice(0,1500);
+  else if(!sel||sel.isCollapsed)selection='';
+ }
+ article.addEventListener('mouseup',capture);article.addEventListener('keyup',capture);article.addEventListener('touchend',e=>setTimeout(()=>capture(e),60));
+ const open=(mode)=>jwDialog({title,author,source,url,date,selection,mode});
+ tools.append(btn('Source',()=>open('source')),btn('Cite',()=>open('cite')),btn('Press',()=>open('press')));
+ if(meta)meta.after(tools);
+ else article.prepend(tools);
+}
+function jwCount(s){
+ const clean=String(s).replace(/```[\s\S]*?```/g,' ').replace(/!?\[([^\]]*)\]\([^)]+\)/g,'$1').replace(/\{\{([^{}|]+)\|[^{}]+\}\}/g,'$1').replace(/\[\^.*?\]/g,'');
+ return (clean.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}’'-]*/gu)||[]).length;
+}
+function jwCite(info,format){
+ const {author,title,url,date}=info;
+ const clean=s=>String(s).replace(/[{}\\\r\n]/g,' ').replace(/([%&#_$])/g,'\\$1');
+ if(format==='Markdown')return '['+title.replace(/[\[\]\\]/g,'\\$&')+']('+url+')';
+ if(format==='BibTeX')return '@misc{jeffnet'+url.split('/').pop().replace(/[^a-zA-Z0-9]/g,'')+',\n  author = {'+clean(author)+'},\n  title = {'+clean(title)+'},\n'+(date?'  year = {'+clean(date.slice(0,4))+'},\n':'')+'  url = {'+clean(url)+'}\n}';
+ return author+'. “'+title+'.” JEFFNET'+(date?', '+date:'')+'. '+url;
+}
+function jwCSS(){return `
+.jw-tools,.jw-related{display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px;font:13px/1.6 Inter,system-ui,sans-serif;color:var(--muted);letter-spacing:normal;margin:12px 0}
+.jw-info{flex:1 1 245px;font:12px/1.7 ui-monospace,monospace}
+[data-jw] .props[hidden],[data-jw] .props>div[hidden]{display:none!important}
+[data-jw] .jw-button,.jw-dialog button{background:transparent;border:0;color:inherit;font:inherit;cursor:pointer;padding:4px 0}
+[data-jw] .jw-button:hover,.jw-dialog button:hover{color:var(--text);text-decoration:underline;text-underline-offset:4px}
+[data-jw] .jw-expand{display:inline;border-bottom:1px dotted currentColor;color:var(--accent,#739577);padding:0;line-height:inherit;text-align:left}
+[data-jw=essay]>p:not(.meta,.crumbs),[data-jw=poetry]>p:not(.meta,.crumbs){font-family:Georgia,'Noto Serif',serif;letter-spacing:normal;line-height:1.8}
+[data-jw=poetry]>p:not(.meta,.crumbs){max-width:46ch;margin:1.8em auto;white-space:pre-wrap}
+[data-jw=academic] :is(h2,h3){border-bottom:1px solid #8884;padding-bottom:7px}
+[data-jw=technical] :is(h2,h3,code){font-family:ui-monospace,monospace;letter-spacing:-.025em}
+[data-jw=technical] pre{overflow:auto;tab-size:2}
+[data-jw=photography] figure{margin:2em 0}
+[data-jw=photography] figure img{display:block;width:100%;height:auto;max-height:85vh;object-fit:contain}
+[data-jw=photography] figcaption{font:12px/1.6 ui-monospace,monospace;margin-top:10px;color:var(--muted)}
+.jw-initial:first-letter{float:left;font:4em/.84 Georgia,serif;color:var(--accent,#739577);padding:.08em .1em 0 0}
+.jw-sign{font:italic 1.4rem Georgia,serif;color:var(--accent,#739577);text-align:right;margin:2em 0}
+.jw-related{align-items:start;flex-direction:column;border-top:1px solid #8885;padding-top:16px}
+[data-jw] math[display=block]{display:block;overflow-x:auto;margin:1.5em 0;text-align:center;font-size:1.25em}
+.jw-dialog{color:var(--text,#eee);background:var(--bg,#191916);padding:20px;border:1px solid #8886;border-radius:8px;max-width:min(94vw,800px);width:100%;max-height:90dvh;font:14px/1.5 Inter,system-ui,sans-serif;letter-spacing:normal;overflow:auto}
+.jw-dialog::backdrop{background:#10120fd0}
+.jw-dialog,.jw-dialog *{box-sizing:border-box}
+.jw-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.jw-row strong{margin-right:auto;font:1.4rem Georgia,serif}
+.jw-dialog :is(input,textarea,select,button){font:inherit;border-radius:4px;border:1px solid #8886;color:inherit;background:var(--bg,#191916);padding:7px;max-width:100%;min-width:0}
+.jw-dialog textarea{width:100%;resize:vertical;line-height:1.55}
+.jw-dialog textarea[readonly]{font:13px/1.6 ui-monospace,monospace}
+.jw-dialog label{display:flex;flex-direction:column;gap:4px;flex:1 1 100px;font-size:13px}
+.jw-dialog input[type=color]{width:100%;height:35px;padding:2px}
+.jw-dialog .jw-main{background:#a3bda5;color:#18231a;font-weight:600}
+.jw-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.jw-stage{display:grid;place-items:center;background:repeating-conic-gradient(#8882 0% 25%,#8881 0% 50%) 50% / 18px 18px;padding:14px;min-height:200px}
+.jw-dialog canvas{display:block;max-width:100%;max-height:64vh;width:auto;height:auto;object-fit:contain}
+.jw-dialog output{font-size:12px}
+@media(max-width:640px){.jw-editor{grid-template-columns:1fr}.jw-dialog canvas{max-height:32vh}.jw-dialog{padding:12px}}
+@media print{.jw-button,.jw-dialog{display:none!important}}
+`}
+
+function jwFit(ctx,text,w,h,font,start){
+ for(let size=start;size>=24;size-=2){
+  ctx.font=size+'px '+font;
+  const lines=[];
+  for(const para of text.split('\n')){
+   let line='';
+   for(const word of para.trim().split(/\s+/)){
+    const next=line?line+' '+word:word;
+    if(ctx.measureText(next).width<=w){line=next;continue}
+    if(line)lines.push(line);
+    line='';
+    for(const c of word){
+     if(ctx.measureText(line+c).width>w){lines.push(line);line=''}
+     line+=c;
+    }
+   }
+   lines.push(line);
+  }
+  if(lines.length*size*1.24<=h)return {lines,size};
+ }
+ return null;
+}
+function jwDialog(info){
+ const d=document.createElement('dialog');d.className='jw-dialog';
+ function add(parent,tag,text='',cls=''){
+  const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e;
+ }
+ const row=p=>add(p,'div','','jw-row');
+ function button(p,label,click,cls=''){const b=add(p,'button',label,cls);b.type='button';b.onclick=click;return b}
+ const top=row(d),main=add(d,'div'),actions=row(d),status=add(d,'output');
+ status.setAttribute('aria-live','polite');
+ const title=({press:'JEFFNET Press',cite:'Cite this page',source:'Published Markdown'})[info.mode];
+ d.setAttribute('aria-label',title);add(top,'strong',title);button(top,'Close',()=>d.close());
+ let picture=null,revision=0;
+ d.onclose=()=>{revision++;picture?.close();d.remove()};
+ function field(p,label,type,value){
+  const e=add(add(p,'label',label),Array.isArray(type)?'select':type==='textarea'?'textarea':'input');
+  if(Array.isArray(type))for(const v of type)e.add(new Option(v,v));
+  else if(type!=='textarea')e.type=type;
+  if(value!=null)e.value=value;
+  return e;
+ }
+ if(info.mode!=='press'){
+  const format=info.mode==='cite'?field(main,'Format',['Plain text','Markdown','BibTeX']):null;
+  const area=field(main,'','textarea',format?jwCite(info,format.value):info.source);
+  area.setAttribute('aria-label',title);area.readOnly=true;area.rows=format?8:18;
+  if(format)format.onchange=()=>{area.value=jwCite(info,format.value);status.textContent=''};
+  button(actions,'Copy',async()=>{
+   try{await navigator.clipboard.writeText(area.value);status.textContent='Copied'}
+   catch{area.focus();area.select();status.textContent='Text selected. Use your browser’s Copy command.'}
+  },'jw-main');
+ }else{
+  main.className='jw-editor';
+  const pane=add(main,'div'),canvas=add(add(main,'div','','jw-stage'),'canvas');
+  const ctx=canvas.getContext('2d');
+  const sizes={'4:5':[1080,1350],'9:16':[1080,1920],'1:1':[1080,1080],'1.91:1':[1200,628]};
+  const themes={Paper:['#f4f1e9','#28271f'],Hestia:['#1b1917','#eeeae0'],Sage:['#c4d2c1','#1d3025']};
+  const body=field(pane,'Card text','textarea',info.selection||info.title);body.rows=4;body.maxLength=1500;
+  const reset=row(pane);
+  button(reset,'Use title',()=>{body.value=info.title;draw()});
+  if(info.selection)button(reset,'Use selection',()=>{body.value=info.selection;draw()});
+  const author=field(pane,'Credit','text',info.author),brand=field(pane,'Brand','text','JEFFNET  /  '+new URL(info.url).hostname);
+  const a=row(pane),ratio=field(a,'Format',Object.keys(sizes)),font=field(a,'Typeface',['Georgia','Times New Roman','Arial','monospace','system-ui']);
+  const custom=field(pane,'Custom font installed on this device','text','');
+  const b=row(pane),theme=field(b,'Palette',Object.keys(themes)),bg=field(b,'Paper','color','#f4f1e9'),ink=field(b,'Ink','color','#28271f');
+  const c=row(pane),clear=field(c,'Transparent','checkbox'),upload=field(pane,'Background image','file');upload.accept='image/png,image/jpeg,image/webp';
+  button(c,'Remove image',()=>{revision++;picture?.close();picture=null;upload.value='';draw()});
+  upload.onchange=async()=>{
+   const f=upload.files[0];if(!f)return;
+   const version=++revision;
+   try{
+    const img=await createImageBitmap(f);
+    if(version!==revision){img.close();return}
+    picture?.close();picture=img;clear.checked=false;draw();
+   }catch{status.textContent='Unable to load this image.'}
+  };
+  const png=()=>new Promise((ok,fail)=>canvas.toBlob(blob=>blob?ok(blob):fail(),'image/png'));
+  const save=button(actions,'Save PNG',async()=>{
+   try{const link=add(d,'a');link.href=URL.createObjectURL(await png());link.download='jeffnet-'+canvas.width+'x'+canvas.height+'.png';link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000)}
+   catch{status.textContent='PNG export failed. Try a smaller background.'}
+  },'jw-main');
+  const copy=button(actions,'Copy image',async()=>{
+   try{await navigator.clipboard.write([new ClipboardItem({'image/png':png()})]);status.textContent='Image copied'}
+   catch{status.textContent='Image copying is unavailable here. Use Save PNG.'}
+  });
+  function draw(){
+   const [w,h]=sizes[ratio.value];canvas.width=w;canvas.height=h;
+   const pad=Math.round(w*.083),width=w-2*pad;
+   if(!clear.checked){
+    ctx.fillStyle=bg.value;ctx.fillRect(0,0,w,h);
+    if(picture){
+     const scale=Math.max(w/picture.width,h/picture.height),x=picture.width*scale,y=picture.height*scale;
+     ctx.drawImage(picture,(w-x)/2,(h-y)/2,x,y);ctx.globalAlpha=.46;ctx.fillRect(0,0,w,h);ctx.globalAlpha=1;
+    }
+   }
+   ctx.fillStyle=ink.value;ctx.textBaseline='middle';
+   ctx.font='25px monospace';ctx.fillText(brand.value,pad,68,width);ctx.fillRect(pad,108,width,2);
+   ctx.font='italic 34px Georgia';ctx.fillText(author.value,pad,h-74,width);
+   const family=custom.value.trim()?JSON.stringify(custom.value.trim())+', '+font.value:font.value;
+   const fit=jwFit(ctx,body.value.trim(),width,h-290,family,h<800?72:100);
+   save.disabled=copy.disabled=!fit||!body.value.trim();
+   status.textContent=save.disabled?'Enter a shorter, nonempty passage to export.':w+' × '+h+' px';
+   if(fit)fit.lines.forEach((line,i)=>ctx.fillText(line,pad,h/2+10+(i-(fit.lines.length-1)/2)*fit.size*1.24,width));
+  }
+  pane.oninput=e=>{
+   if(e.target===theme)[bg.value,ink.value]=themes[theme.value];
+   if(e.target!==upload)draw();
+  };
+  draw();
+ }
+ document.body.append(d);d.showModal();
+}
+
+function jwRelated(real,index){
+ const tags=n=>String(n.tags||'').toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);
+ const mine=new Set(tags(real));
+ return index.filter(n=>n.id!==real.id).map(n=>({n,score:
+  ((real.links||[]).includes(n.id)?5:0)+((n.links||[]).includes(real.id)?5:0)+
+  tags(n).filter(x=>mine.has(x)).length*2+(real.folder&&real.folder===n.folder?1:0)
+ })).filter(x=>x.score).sort((a,b)=>b.score-a.score).slice(0,4).map(x=>x.n);
+}
 ;(function jeffnetBoards(){
 'use strict';
 function boardValue(n,k){

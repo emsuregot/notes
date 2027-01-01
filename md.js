@@ -231,6 +231,8 @@ out = out.replace(/https?:\/\/[^\s<\u0000]*[^\s<.,;:!?)\u0000]/g, function (url)
 return keep(linkHtml(url, url));
 });
 
+out=jwInline(out,keep);
+if(mdIds.ref)out=out.replace(/\[\^([\w-]+)\]/g,(m,k)=>{const ref=mdIds.ref(k);return ref?keep(ref):m});
 out = esc(out)
 .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
 .replace(/\*(.+?)\*/g, "<em>$1</em>")
@@ -356,7 +358,59 @@ head.map(function (name, index) { return cell("th", name, index); }).join("") +
 "</tr></thead><tbody>" + rows.join("") + "</tbody></table></div>";
 }
 
+// Local MathML for common school-level TeX. Unknown expressions stay readable.
+function jwEquation(raw,display){
+ const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+ const source=raw.trim();
+ const fallback='<code class="jw-tex">'+esc(raw)+'</code>';
+ if(!source||source.length>1500)return fallback;
+ const symbols={alpha:'α',beta:'β',gamma:'γ',delta:'δ',epsilon:'ε',theta:'θ',lambda:'λ',mu:'μ',pi:'π',rho:'ρ',sigma:'σ',tau:'τ',phi:'φ',omega:'ω',Delta:'Δ',Omega:'Ω',infty:'∞',times:'×',div:'÷',cdot:'⋅',pm:'±',to:'→',rightarrow:'→',le:'≤',ge:'≥',leq:'≤',geq:'≥',neq:'≠',approx:'≈',sum:'∑',prod:'∏',int:'∫',partial:'∂',nabla:'∇',in:'∈',forall:'∀',exists:'∃',sin:'sin',cos:'cos',tan:'tan',log:'log',ln:'ln',lim:'lim'};
+ const tokens=source.replace(/\\(?:left|right)\b/g,'').replace(/\\[,;! ]/g,' ').match(/\\[a-zA-Z]+|\d+(?:\.\d+)?|[^\s]/gu)||[];
+ let i=0;
+ function atom(depth){
+  if(depth>36||i>=tokens.length)throw Error();
+  const t=tokens[i++];
+  if(t==='{'){const v=row(depth+1);if(tokens[i++]!=='}')throw Error();return v}
+  if(['}','^','_','\\','$'].includes(t))throw Error();
+  if(t==='\\frac'||t==='\\dfrac')return '<mfrac>'+atom(depth+1)+atom(depth+1)+'</mfrac>';
+  if(t==='\\sqrt')return '<msqrt>'+atom(depth+1)+'</msqrt>';
+  const val=t.startsWith('\\')?Object.hasOwn(symbols,t.slice(1))?symbols[t.slice(1)]:null:t;
+  if(val===null)throw Error();
+  const tag=/^\d/.test(val)?'mn':/^\p{L}/u.test(val)?'mi':'mo';
+  return '<'+tag+'>'+esc(val)+'</'+tag+'>';
+ }
+ function row(depth){
+  let html='';
+  while(i<tokens.length&&tokens[i]!=='}'){
+   const base=atom(depth);let lo='',hi='';
+   while(['_','^'].includes(tokens[i])){
+    if(tokens[i++]==='_'){if(lo)throw Error();lo=atom(depth+1)}
+    else{if(hi)throw Error();hi=atom(depth+1)}
+   }
+   const tag=lo&&hi?'msubsup':lo?'msub':hi?'msup':'';
+   html+=tag?'<'+tag+'>'+base+lo+hi+'</'+tag+'>':base;
+  }
+  return '<mrow>'+html+'</mrow>';
+ }
+ try{
+  const body=row(0);if(i!==tokens.length)return fallback;
+  return '<math xmlns="http://www.w3.org/1998/Math/MathML" display="'+(display?'block':'inline')+'" aria-label="'+esc(source)+'">'+body+'</math>';
+ }catch{return fallback}
+}
+function jwInline(text,keep){
+ return text.replace(/`[^`\n]*`|\$\$([^$\n]+)\$\$|\$(?!\s)([^$\n]*?\S)\$(?!\d)/g,(all,block,inline)=>all[0]==='`'?all:keep(jwEquation(block||inline,!!block)));
+}
+function jwDisplay(lines,i){
+ if(lines[i].trim()!=='$$')return null;
+ for(let j=i+1;j<lines.length;j++){
+  if(lines[j].trim()==='$$')return {html:jwEquation(lines.slice(i+1,j).join('\n'),true),next:j+1};
+  if(/^\s*```/.test(lines[j]))break;
+ }
+ return null;
+}
+
 function codeBlockHtml(language, code) {
+if(language==='math')return jwEquation(code,true);
 return '<div class="code-block">' +
 (language ? '<span class="code-lang">' + esc(language) + "</span>" : "") +
 '<button type="button" class="code-copy" aria-label="Copy the code">Copy</button>' +
@@ -410,7 +464,7 @@ const jnParts=jnBlocks(lines),jnMap=jnParts.anchors;
 function special(l) {
 var t = l.trim();
 
-return Boolean(jnFile(t)) || /^!\[\[.+\]\]$/.test(t) || /^\s*```/.test(l) || /^#{1,4}\s/.test(t) || /^\s*>/.test(l) || /^(-{3,}|\*{3,})$/.test(t) || LIST_ITEM.test(l) || isImageLine(t) || parseVideoLine(t) || /^!\[\[[^\]\n]+\]\]$/.test(t);
+return t==='$$' || Boolean(jnFile(t)) || /^!\[\[.+\]\]$/.test(t) || /^\s*```/.test(l) || /^#{1,4}\s/.test(t) || /^\s*>/.test(l) || /^(-{3,}|\*{3,})$/.test(t) || LIST_ITEM.test(l) || isImageLine(t) || parseVideoLine(t) || /^!\[\[[^\]\n]+\]\]$/.test(t);
 }
 
 while (i < lines.length) {
@@ -418,7 +472,8 @@ var line = lines[i], t = line.trim();
 
 if (blank(line)) { i++; continue; }
 
-if(jnMap.has(i))out.push('<span class="jn-anchor" id="'+mdIds.prefix+'jn-block-'+jnMap.get(i)+'"></span>');
+const displayMath=jwDisplay(lines,i);if(displayMath){out.push(displayMath.html);i=displayMath.next;continue;}
+    if(jnMap.has(i))out.push('<span class="jn-anchor" id="'+mdIds.prefix+'jn-block-'+jnMap.get(i)+'"></span>');
     const callout=jnCallout(lines,i);
     if(callout){out.push(callout.html);i=callout.i;continue;}
     const media=jnFile(t);
@@ -520,7 +575,30 @@ function markdown(source, lite, options) {
 mdLite = Boolean(lite);
 mdIds = { used: {}, prefix: options && options.prefix ? options.prefix : "" };
 
-return blockMarkdown(String(source || "").replace(/\r\n?/g, "\n"));
+
+const defs=new Map(),used=new Map();
+let fenced=false;
+const lines=String(source||'').replace(/\r\n?/g,'\n').split('\n').map(line=>{
+ if(/^\s*```/.test(line))fenced=!fenced;
+ const def=!fenced&&line.match(/^\[\^([\w-]+)\]:\s*(.+)$/);
+ if(!def)return line;
+ defs.set(def[1],def[2]);return '';
+});
+const prefix=esc(mdIds.prefix);
+mdIds.ref=name=>{
+ if(!defs.has(name))return null;
+ const first=!used.has(name);
+ if(first)used.set(name,used.size+1);
+ const n=used.get(name);
+ return '<sup class="fn"><a class="fn-ref" '+(first?'id="'+prefix+'fnref-'+name+'" ':'')+'href="#'+prefix+'fn-'+name+'" aria-label="Note '+n+'">['+n+']</a></sup>';
+};
+const html=blockMarkdown(lines.join('\n'));
+delete mdIds.ref;
+if(!used.size)return html;
+return html+'<section class="footnotes"><h2>References</h2><ol>'+Array.from(used.keys(),name=>
+ '<li id="'+prefix+'fn-'+name+'">'+inline(defs.get(name))+' <a href="#'+prefix+'fnref-'+name+'" aria-label="Back to text">↩</a></li>'
+).join('')+'</ol></section>';
+
 }
 
 /* ---------- A whole note ---------- */
