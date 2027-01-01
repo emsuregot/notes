@@ -1,0 +1,51 @@
+name: JEFFNET reader assets
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - posts.js
+      - images/**
+      - img/**
+      - .github/scripts/reader-assets.cjs
+      - .github/workflows/reader-assets.yml
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: jeffnet-reader-assets
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Prepare local image conversion
+        run: |
+          if ! command -v convert >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y imagemagick
+          fi
+      - name: Build public data and responsive images
+        run: node .github/scripts/reader-assets.cjs
+      - name: Commit generated data only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- reader-images
+          if test -f public-posts.json; then git add public-posts.json; fi
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Refresh public reader assets"
+          for i in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then
+              gh api -X POST repos/${GITHUB_REPOSITORY}/pages/builds || echo "Check Pages build status"
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
