@@ -348,3 +348,50 @@ summary.jn-caption{cursor:pointer}
 .jn-file :is(video,audio,iframe){display:block;width:100%;border:0;border-radius:6px}
 .jn-file iframe{height:65vh}
 .jn-file figcaption{font-size:.86em;margin-top:.45em}
+
+/* JEFFNET 5.1 — keep paper behind the note only.
+   The horizontal inset consumes part of the gutter, never the text width. */
+@media screen and (min-width: 900px) {
+  body.has-side main,
+  main:has(> #app > .note-layout) {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .note-layout > .note-main {
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    --note-paper-edge: 32px;
+  }
+
+  .note-layout > .note-main::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    inset: -40px calc(0px - var(--note-paper-edge)) -24px;
+    border: 1px solid var(--border);
+    background: var(--grain), var(--card-tint);
+    background-size: 220px 220px, auto;
+  }
+
+  .note-layout > :is(.note-left, .note-side) {
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
+@media screen and (min-width: 1100px) {
+  .note-layout > .note-main { --note-paper-edge: 16px; }
+}
+
+@media screen and (min-width: 1300px) {
+  .note-layout > .note-main { --note-paper-edge: 26px; }
+}
+
+/* Leave room between a floated sidenote and the edge of the paper. */
+@media screen and (min-width: 900px) {
+  .note-layout > .note-main.jr-rail { --note-paper-edge: 14px; }
+}
