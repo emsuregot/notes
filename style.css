@@ -395,3 +395,23 @@ summary.jn-caption{cursor:pointer}
 @media screen and (min-width: 900px) {
   .note-layout > .note-main.jr-rail { --note-paper-edge: 14px; }
 }
+
+/* JEFFNET 5.2 · the existing Notes page ornament, below the reading tools */
+.note-main > .jw-tools:not(:has(+ hr))::after {
+  content: "";
+  display: block;
+  flex: 0 0 100%;
+  height: 22px;
+  margin: 10px 0 4px;
+  pointer-events: none;
+  background: var(--muted, currentColor);
+  opacity: .78;
+  --jeff-rule: linear-gradient(#0006,#0006);
+  --jeff-divider: var(--jeff-rule) left center / calc(50% - 25px) 1px no-repeat,
+                  var(--pg-orn, url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20fill%3D%22%23000%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M9%204%2021%2012a23%2023%200%200%201%2022%200L55%204l-2%2023c6%2015%203%2030-12%2034H23C8%2057%205%2042%2011%2027zm5%2020a9%209%200%201%200%2018%200%209%209%200%200%200-18%200zm18%200a9%209%200%201%200%2018%200%209%209%200%200%200-18%200zm-6%2014%206%208%206-8z%22%2F%3E%3Ccircle%20cx%3D%2223%22%20cy%3D%2224%22%20r%3D%223%22%2F%3E%3Ccircle%20cx%3D%2241%22%20cy%3D%2224%22%20r%3D%223%22%2F%3E%3C%2Fsvg%3E")) center center / 22px 22px no-repeat,
+                  var(--jeff-rule) right center / calc(50% - 25px) 1px no-repeat;
+  -webkit-mask: var(--jeff-divider);
+  mask: var(--jeff-divider);
+}
+.note-main > .jw-tools + :is(h2,h3,h4) { margin-top: 16px !important; }
+html[data-pg][data-pg] body .note-main > .jw-tools + hr { margin: 16px 0 24px; }
