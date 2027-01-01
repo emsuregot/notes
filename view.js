@@ -71,7 +71,7 @@ return parts;
 // The notes that may be listed: valid id, not draft, private, unlisted or disabled, a valid folder, each id once.
 // If any record of an id is marked draft or private, that id is not listed at all.
 function listedNotes(index) {
-var records = Array.isArray(index) ? index : [];
+var records = publicRows(Array.isArray(index) ? index : [], "id");
 var blocked = new Set();
 var seen = new Set();
 var out = [];
@@ -428,8 +428,23 @@ var box = app.querySelector(".note-filter");
 if (!box) { return; }
 
 var byId = Object.create(null);
-
 notes.forEach(function (n) { byId[n.id] = n; });
+var order=document.createElement("select");
+order.setAttribute("aria-label","Sort notes within folders");
+order.innerHTML='<option value="date">Newest first</option><option value="updated">Recently updated</option><option value="title">Title A–Z</option><option value="old">Oldest first</option>';
+box.insertBefore(order,box.querySelector(".nf-count"));
+order.onchange=function(){
+ for(const ul of app.querySelectorAll(".folders ul")){
+  const rows=Array.from(ul.children).filter(x=>byId[x.dataset.id]);
+  rows.sort((x,y)=>{
+    const a=byId[x.dataset.id],b=byId[y.dataset.id];
+    const stamp=n=>String((order.value==="updated"&&n.updated)||n.date||"")+" "+(n.time||"");
+    return order.value==="title"?String(a.title).localeCompare(b.title):stamp(b).localeCompare(stamp(a))*(order.value==="old"?-1:1);
+  });
+  ul.append(...rows);
+ }
+};
+order.onchange();
 
 var apply = function () {
 var select = box.querySelector(".nf-template");
@@ -450,6 +465,7 @@ if (ok && !counted[id]) { counted[id] = true; total += 1; }
 var folders = app.querySelectorAll(".folder");
 
 for (var i = folders.length - 1; i >= 0; i--) {
+if(!folders[i].querySelector("li[data-id]"))continue;
 var shown = folders[i].querySelector("li[data-id]:not([hidden])") !== null;
 
 folders[i].hidden = !shown;
@@ -909,6 +925,7 @@ html += "</p><h1>" + esc(node.name) + '</h1><p class="folder-info">' + esc(noteC
 
 var url = location.origin + folderUrl(node);
 
+if(node.notes.length>1)html+='<div class="note-filter"><input class="nf-text" type="search" aria-label="Filter this folder" placeholder="Filter notes in this folder"><p class="nf-count" role="status"></p></div>';
 html += '<div class="folders">';
 
 if (node.kids.length) {
@@ -928,6 +945,7 @@ html += "</div>" + '<div class="share" role="group" aria-label="Share this folde
 
 document.title = node.name + " \u00b7 Notes";
 app.innerHTML = html;
+wireFilter(node.notes);
 });
 }
 
@@ -945,7 +963,7 @@ noteTheme(note.meta.theme);
 document.title = note.meta.title || "Untitled";
 document.body.classList.add("has-side");
 app.innerHTML = '<div class="note-layout"><aside class="note-left"></aside><div class="note-main"><p class="crumbs"><a href="/">Notes</a>' +
-trail(here).map(function (step) { return " <span>/</span> " + folderLink(step); }).join("") + "</p>" +
+trail(here).map(function (step) { return " <span>/</span> " + folderLink(step); }).join("") + ' / <span aria-current="page">'+esc(note.meta.title||"Untitled")+'</span></p>' +
 noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, body: note.body, tags: note.meta.tags, cover: note.meta.cover, props: (listed || {}).props || fileProps(note.meta) }) +
 shareHtml(id, note.meta.title || "Untitled") +
 (listed ? '<section class="comments" aria-label="Comments"><h2 class="comments-title">Comments</h2><div class="comments-box"></div></section>' : "") +
@@ -1230,6 +1248,336 @@ return { close: close };
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(function () { document.documentElement.classList.remove("is-scrolling"); }, 700);
   }, { passive: true });
+
+function todayLocal() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+
+  return now.getFullYear() + "-" + month + "-" + day;
+}
+function nowTime() {
+  const now = new Date();
+
+  return String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+}
+function entryStamp(entry) {
+  const time = /^\d{1,2}:\d{2}$/.test(entry.time || "") ? entry.time.padStart(5, "0") : "00:00";
+
+  return String(entry.date || "") + " " + time;
+}
+
+// The date and time right now, in the same shape as entryStamp, like "2026-12-04 21:30".
+function nowStamp() {
+  return todayLocal() + " " + nowTime();
+}
+
+// A post dated in the future is "scheduled": it stays hidden until its day (and time, if it has one).
+function isScheduled(post) {
+  return Boolean(post && post.date) && entryStamp(post) > nowStamp();
+}
+function tagParts(tag) {
+  return String(tag).replace(/^#/, "").split("/").map(function (part) { return part.trim(); }).filter(Boolean);
+}
+
+function tagKey(tag) {
+  return tagParts(tag).join("/").toLowerCase();
+}
+
+// Does a tag sit on the wanted tag or inside it ("technology/linux" is inside "technology")?
+function tagWithin(tag, wanted) {
+  const key = tagKey(tag);
+  const want = tagKey(wanted);
+
+  return key === want || key.indexOf(want + "/") === 0;
+}
+function relPlain(text) {
+  return String(text)
+    .replace(/<[^>]+>/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[\[(?:[^\]|]+\|)?([^\]]+)\]\]/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\[\^[^\]]+\]/g, "")
+    .replace(/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+    .replace(/(\*\*|__|==|~~|`|\*|_)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function kbarProp(value) {
+  if (value === true) { return "yes true"; }
+  if (value === false) { return "no false"; }
+
+  return (Array.isArray(value) ? value.join(" ") : String(value)).toLowerCase();
+}
+
+function kbarParse(text) {
+  const query = { terms: [], not: [], filters: [] };
+  const re = /(-?)(?:([a-z][a-z0-9_]*):)?(?:"([^"]*)"|(\S+))/gi;
+  let m;
+
+  while ((m = re.exec(text))) {
+    const negative = m[1] === "-";
+    const field = (m[2] || "").toLowerCase();
+    const value = (m[3] !== undefined ? m[3] : m[4] || "").toLowerCase();
+
+    if (!value) { continue; }
+
+    if (field && ["tag", "folder", "type", "maturity", "kind", "in", "before", "after", "template"].indexOf(field) !== -1) {
+      query.filters.push({ field: field, value: value, negative: negative });
+    } else if (field && !/^(https?|mailto)$/.test(field) && !/^\/\//.test(value)) {
+      // Any other "name:value" looks at the template property of that name.
+      query.filters.push({ field: "prop", key: field, value: value, negative: negative });
+    } else {
+      const word = field ? field + ":" + value : value;
+
+      (negative ? query.not : query.terms).push(word);
+    }
+  }
+
+  return query;
+}
+
+function kbarPlain(item) {
+  if (item._plain === undefined) { item._plain = relPlain(item.body || "") ; }
+
+  return item._plain;
+}
+
+function kbarRun(items, text) {
+  const q = kbarParse(text);
+  const titleOnly = q.filters.some(function (f) { return f.field === "in" && f.value === "title"; });
+
+  if (!q.terms.length && !q.not.length && !q.filters.length) { return null; }
+
+  const out = [];
+
+  items.forEach(function (item) {
+    const title = (item.title + " " + (item.aliases || []).join(" ")).toLowerCase();
+    const tags = (item.tags || []).join(" ").toLowerCase();
+    const path = (item.path || []).join("/").toLowerCase();
+    const body = titleOnly ? "" : kbarPlain(item).toLowerCase();
+    const extra = titleOnly ? "" : Object.keys(item.props || {}).map(function (k) { return kbarProp(item.props[k]); }).join(" \n");
+    const hay = title + " \n" + tags + " \n" + path + " \n" + body + " \n" + extra;
+
+    for (let i = 0; i < q.filters.length; i += 1) {
+      const f = q.filters[i];
+      let ok = true;
+
+      if (f.field === "tag") { ok = (item.tags || []).some(function (tag) { return tagWithin(tag, f.value); }); }
+      else if (f.field === "folder") { ok = path.indexOf(f.value) !== -1; }
+      else if (f.field === "type") { ok = f.value === "unsorted" ? !item.type : item.type === f.value; }
+      else if (f.field === "maturity") { ok = item.maturity === f.value; }
+      else if (f.field === "kind") { ok = item.kind === f.value; }
+      else if (f.field === "template") { ok = item.template === f.value; }
+      else if (f.field === "prop") {
+        const props = item.props || {};
+        const name = Object.keys(props).filter(function (k) { return k.toLowerCase() === f.key; })[0];
+
+        // With no such property anywhere on this item, "name:value" still matches as plain words.
+        ok = name ? (typeof props[name] === "number" ? String(props[name]) === f.value : kbarProp(props[name]).indexOf(f.value) !== -1) : hay.indexOf(f.key + ":" + f.value) !== -1;
+      }
+      else if (f.field === "before") { ok = !!item.date && String(item.date) < f.value; }
+      else if (f.field === "after") { ok = !!item.date && String(item.date) > f.value; }
+
+      if (f.field !== "in" && ok === f.negative) { return; }
+    }
+
+    if (q.not.some(function (word) { return hay.indexOf(word) !== -1; })) { return; }
+
+    let score = 1;
+
+    for (let i = 0; i < q.terms.length; i += 1) {
+      const term = q.terms[i];
+
+      if (hay.indexOf(term) === -1) { return; }
+
+      if (title.indexOf(term) !== -1) { score += title.indexOf(term) === 0 ? 15 : 10; }
+      if (tags.indexOf(term) !== -1) { score += 6; }
+      if (path.indexOf(term) !== -1) { score += 3; }
+
+      if (body) { score += Math.min(5, body.split(term).length - 1); }
+    }
+
+    out.push({ item: item, score: score });
+  });
+
+  out.sort(function (a, b) { return b.score - a.score || String(b.item.date).localeCompare(String(a.item.date)); });
+
+  return { results: out, terms: q.terms };
+}
+
+
+function publicRows(rows,key){
+ const invalid=new Set(),unique=new Map();
+ for(const row of rows){
+  if(!row||typeof row[key]!=='string')continue;
+  const id=row[key];
+  if(!/^[\w-]+$/.test(id)&&!(key==='slug'&&/^[\p{L}\p{N}_.-]+$/u.test(id)))continue;
+  const blocked=o=>o&&(['draft','private','unlisted','hidden','disabled'].some(k=>/^(1|true|yes)$/i.test(String(o[k]).trim()))||
+   ['published','publish','public','enabled'].some(k=>/^(0|false|no)$/i.test(String(o[k]).trim()))||
+   /^(private|draft|unlisted|hidden|scheduled|disabled)$/i.test(String(o.status||o.visibility).trim()));
+  const path=String(row.folder||'').split('/');
+  if(blocked(row)||blocked(row.props)||isScheduled(row)||path.some(x=>/^private$/i.test(x.trim()))||
+    (key==='id'&&(typeof row.folder!=='string'||row.folder.length>400||path.length>12||path.some(x=>!x.trim()||/^\.{1,2}$/.test(x.trim())||/[\\\x00-\x1f\x7f]/.test(x)))))invalid.add(id);
+  else if(!unique.has(id))unique.set(id,row);
+ }
+ return [...unique.values()].filter(row=>!invalid.has(row[key]));
+}
+
+async function getPosts(){const rows=await loadPosts();if(!rows.length)blogPosts=null;return rows.length?rows:null}
+// JEFFNET navigation. Kept inside the existing page bundles for standalone post compatibility.
+(function navigation(){
+const onNotes = typeof BLOG !== 'undefined' && typeof getIndex === 'function';
+const blog = onNotes ? BLOG : (/^https?:$/.test(location.protocol) ? new URL(siteRoot || './',location.href).href.split('#')[0] : 'https://jeffnet.blog/');
+const notes = onNotes ? location.origin+'/' : libNotesBase();
+const dialog=document.createElement('dialog');
+dialog.id='jn-find';
+dialog.setAttribute('aria-label','Search JEFFNET and run commands');
+dialog.innerHTML=`<header><input type="search" role="combobox" aria-autocomplete="list" aria-controls="jn-hits" aria-expanded="true" aria-label="Search writings and notes" placeholder="Search JEFFNET or type a dot for commands" autocomplete="off" spellcheck="false"><button aria-label="Close search">Esc</button></header>
+<div class="jn-scopes"></div><div id="jn-hits" role="listbox" aria-label="Results"></div><footer role="status"></footer>`;
+const style=document.createElement('style');
+style.textContent=`
+#jn-find,.jn-launch{font:14px/1.45 Inter,system-ui,sans-serif;letter-spacing:normal;color:var(--text);background:var(--bg);border:1px solid #8886}
+.jn-launch{position:fixed;z-index:1200;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));border-radius:7px;padding:9px 12px;cursor:pointer;display:flex;gap:9px;align-items:center;box-shadow:0 2px 10px #0001}
+.jn-launch small,#jn-find small,#jn-find footer{font:12px/1.5 ui-monospace,monospace;color:var(--muted);letter-spacing:0}
+body.is-editor .jn-launch,body:has(dialog[open]) .jn-launch{display:none}
+body:has(#jn-find[open]){overflow:hidden}
+#jn-find{box-sizing:border-box;width:min(625px,94vw);max-width:none;max-height:80dvh;margin:10dvh auto auto;padding:0;border-radius:12px;box-shadow:0 22px 80px #0003;overflow:hidden}
+#jn-find[open]{display:flex;flex-direction:column}
+#jn-find::backdrop{background:#12151066}
+#jn-find header,#jn-find .jn-scopes{display:flex;align-items:center;gap:6px;padding:10px 14px;position:static;border:0;background:none;flex-wrap:wrap}
+#jn-find input{flex:1;min-width:0;padding:6px 0;font:16px/1.5 Inter,system-ui,sans-serif;background:none;border:0;outline:none;color:inherit}
+#jn-find header:focus-within{box-shadow:inset 0 -2px #87b094}
+#jn-find button{font:inherit;cursor:pointer;background:none;color:inherit;border:1px solid #8885;border-radius:5px;padding:4px 8px}
+#jn-find button:hover,#jn-find button[aria-pressed=true],#jn-find [aria-selected=true]{background:#87b09430}
+#jn-hits{overflow:auto;overscroll-behavior:contain;padding:0 8px}
+#jn-hits [role=option]{cursor:pointer;padding:10px;border-radius:6px;overflow-wrap:anywhere}
+#jn-hits [aria-selected=true]{box-shadow:inset 3px 0 #87b094}
+#jn-hits small,#jn-hits span{display:block;margin-top:3px}
+#jn-hits span{font-size:13px;opacity:.88}
+#jn-find footer{padding:10px 16px;border-top:1px solid #8884;text-align:left;margin:6px 0 0}
+@media(max-width:580px){#jn-find{margin-top:3dvh;max-height:90dvh}#jn-find button{min-height:38px}.jn-launch{bottom:12px;right:12px;min-height:42px}.jn-launch small{display:none}#jn-find .jn-scopes{font-size:12px;padding:7px}}
+`;
+document.head.append(style);
+const launch=document.createElement('button');
+launch.type='button'; launch.className='jn-launch';launch.innerHTML='<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M13 13l5 5"/></svg>Search <small>Ctrl K</small>';
+document.body.append(launch,dialog);
+const input=dialog.querySelector('input'),list=dialog.querySelector('#jn-hits'),status=dialog.querySelector('footer'),scopes=dialog.querySelector('.jn-scopes');
+let items=[],active=0,actions=[],pending=false,loaded=false,warning='';
+function setQuery(q){ input.value=q;input.focus();draw(); }
+for(const [label,q] of [['All',''],['Writings','kind:post '],['Notes','kind:note '],['Commands','.'],['Help','.help']]){
+ const b=document.createElement('button');b.textContent=label;b.dataset.q=q;
+ b.onclick=()=>setQuery(q.startsWith('.')?q:q+(input.value.startsWith('.')?'':input.value.replace(/^kind:(post|note)\s*/i,'')));
+ scopes.append(b);
+}
+const templates=document.createElement('select');
+templates.setAttribute('aria-label','Search by template');
+templates.hidden=true;
+templates.style.cssText='max-width:140px;font:inherit;color:inherit;background:var(--bg);border:1px solid #8885;padding:5px';
+templates.onchange=()=>setQuery((input.value.startsWith('.')?'':input.value.replace(/(^|\s)template:\S+/gi,'').trim())+(templates.value?' template:'+templates.value+' ':''));
+scopes.append(templates);
+function go(url){dialog.close();location.assign(url)}
+function theme(){dialog.close();document.querySelector('#theme-toggle,.theme-toggle')?.click()}
+function random(){
+ const pool=items.filter(i=>i.kind==='note'&&new URL(i.url).pathname!==location.pathname);
+ if(pool.length)go(pool[Math.floor(Math.random()*pool.length)].url);
+ else status.textContent=pending?'Still loading notes…':'No other public notes available.';
+}
+const commands=[
+ ['.w','Search writings',()=>setQuery('kind:post ')],['.n','Search notes',()=>setQuery('kind:note ')],
+ ['.theme','Switch light or dark theme',theme],['.random','Read a random note',random],
+ ['.home','Home',()=>go(blog)],['.writing','Writing directory',()=>go(blog+'#/writing')],
+ ['.notes','Notes directory',()=>go(notes)],['.projects','Projects',()=>go(blog+'#/projects')],
+ ['.archive','Archive',()=>go(blog+'#/archive')],['.help','Keyboard shortcuts and filters',()=>setQuery('.help')]
+];
+function select(index){
+ active=index;
+ Array.from(list.children).forEach((row,i)=>row.setAttribute('aria-selected',String(i===index)));
+ const row=list.children[index];
+ if(row){input.setAttribute('aria-activedescendant',row.id);row.scrollIntoView({block:'nearest'})}
+ else input.removeAttribute('aria-activedescendant');
+}
+function add(title,detail,run,snippet){
+ const row=document.createElement('div'),i=actions.length;actions.push(run);
+ row.id='jn-hit-'+i;row.setAttribute('role','option');
+ for(const [tag,value] of [['strong',title],['small',detail],['span',snippet]]){
+  if(value){const el=document.createElement(tag);el.textContent=value;row.append(el)}
+ }
+ row.onclick=run;row.onpointermove=e=>{if(e.pointerType==='mouse'&&active!==i)select(i)};list.append(row);
+}
+function draw(){
+ list.replaceChildren();actions=[];
+ const raw=input.value.trim(),q=raw.toLowerCase();
+ templates.value=raw.match(/(?:^|\s)template:(\S+)/i)?.[1]||'';
+ for(const b of scopes.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.q===(q==='.help'?'.help':q.startsWith('.')?'.':input.value.match(/^kind:(?:post|note) /)?.[0]||'')));
+ let count=0;
+ if(q==='.help'){
+  add('Ctrl / ⌘ K or /','Open search · ↑ ↓ select · Enter open · Esc close',()=>setQuery(''));
+  add('D · theme   /   ? · shortcuts','Type a dot to browse commands',()=>setQuery('.'));
+  for(const f of ['tag:','folder:','in:title ','template:','before:','after:'])add(f,'Insert filter',()=>setQuery(f));
+ }else{
+  if(!q||q.startsWith('.')){
+   const matches=commands.filter(([key,label])=>!q||key.startsWith(q)||label.toLowerCase().includes(q.slice(1)));
+   for(const [key,label,fn] of matches.slice(0,q?Infinity:2))add(label,key,fn);
+  }
+  if(!q.startsWith('.')){
+   const found=kbarRun(items,raw.replace(/(^|\s)path:/gi,'$1folder:'));
+   const rows=found?found.results:items.map(item=>({item}));
+   count=rows.length;
+   for(const {item} of rows.slice(0,q?50:6)){
+    const body=kbarPlain(item)||item.excerpt||'';
+    const pos=Math.max(0,body.toLowerCase().indexOf(found?.terms[0]||'')-38);
+    add(item.title,[item.kind,...item.path,item.date].filter(Boolean).join(' / '),()=>go(item.url),q?(pos?'…':'')+body.slice(pos,pos+135):'');
+   }
+  }
+ }
+ status.textContent=[pending?'Loading…':warning,!actions.length?'No matches':count>50?'First 50 of '+count:count?count+' results':'','↑ ↓ move · Enter open · ? help'].filter(Boolean).join('   ');
+ select(0);
+}
+async function load(){
+ if(pending||loaded)return;
+ pending=true;warning='';draw();
+ const results=await Promise.allSettled([getPosts(),fetch(notes+'notes.json',{cache:'no-cache'}).then(async r=>{
+  if(!r.ok)throw Error();return (await r.json()).notes;
+ })]);
+ items=[];
+ results.forEach((result,i)=>{
+  if(result.status!=='fulfilled'||!Array.isArray(result.value)){warning+=(i?'Notes':'Writings')+' unavailable. ';return}
+  const kind=i?'note':'post';
+  for(const row of publicRows(result.value,i?'id':'slug')){
+   const id=i?row.id:row.slug;
+   const array=v=>Array.isArray(v)?v:String(v||'').split(',').filter(Boolean);
+   items.push({kind,title:String(row.title||id),aliases:array(row.aliases),tags:array(row.tags),path:String(row.folder||row.category||'').split('/').filter(Boolean),date:row.date||'',type:row.type||(i?'note':'post'),maturity:row.maturity,props:row.props,template:row.template,body:row.text||row.body||row.excerpt||'',url:i?notes+id:blog+'posts/'+encodeURIComponent(id)+'.html'});
+  }
+ });
+ items.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const names=[...new Set(items.map(i=>i.template).filter(t=>t&&/^[\w-]+$/.test(t)))].sort();
+ templates.replaceChildren(new Option('Any template',''),...names.map(t=>new Option(t,t)));templates.hidden=!names.length;
+ pending=false;loaded=!warning;if(dialog.open)draw();
+}
+function open(q=''){if(!dialog.open)dialog.showModal();setQuery(q);load()}
+launch.onclick=()=>open();
+dialog.querySelector('header button').onclick=()=>dialog.close();
+dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}};
+input.oninput=draw;
+document.addEventListener('click',e=>{if(e.target.closest('[data-kbar]')){e.preventDefault();open()}});
+window.addEventListener('keydown',e=>{
+ if(e.defaultPrevented||e.isComposing||e.altKey||document.body.classList.contains('is-editor')||/^#\/(write|edit)/.test(location.hash))return;
+ const k=e.key.toLowerCase(),mod=e.metaKey||e.ctrlKey;
+ if(!dialog.open&&(e.target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||document.querySelector('dialog[open]')))return;
+ if(mod&&k==='k'){dialog.open?dialog.close():open()}
+ else if(mod)return;
+ else if(!dialog.open&&['/','?','d'].includes(k)){if(k==='d')theme();else open(k==='?'?'.help':'')}
+ else if(dialog.open&&k==='escape')dialog.close();
+ else if(dialog.open&&e.target===input){
+  if(k==='enter')actions[active]?.();
+  else if(k==='?'&&!input.value)setQuery('.help');
+  else if(actions.length&&['arrowdown','arrowup'].includes(k))select((active+(k==='arrowdown'?1:-1)+actions.length)%actions.length);
+  else return;
+ }else return;
+ e.preventDefault();e.stopImmediatePropagation();
+},true);
+})();
 
 show();
 })();
