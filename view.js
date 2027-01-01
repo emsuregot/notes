@@ -1314,7 +1314,7 @@ function jwWriting(article,item,source,url,related=[]){
   const styles=el('style',jwCSS());styles.id='jw-styles';document.head.append(styles);
  }
  for(const field of article.querySelectorAll(':scope > .props > div')){
-  if(['layout','signature','byline','dropcap'].includes(field.querySelector('dt')?.textContent.trim().toLowerCase()))field.hidden=true;
+  if(['layout','signature','byline','dropcap','trail','trail order','trail_order','revisions'].includes(field.querySelector('dt')?.textContent.trim().toLowerCase()))field.hidden=true;
  }
  for(const box of article.querySelectorAll(':scope > .props'))if(!box.querySelector('div:not([hidden])'))box.hidden=true;
  const prose=[...article.querySelectorAll(':scope > p:not(.meta,.crumbs,.aside)')];
@@ -2377,6 +2377,11 @@ html[data-pg] body.jr-reading article.article>.jw-tools:not(:has(+hr))::after{
  -webkit-mask:var(--j6-divider);mask:var(--j6-divider)}
 body.jr-reading article.article>.jw-tools+:is(h2,h3,h4){margin-top:16px!important}
 
+.j7-trail{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:16px 0;border-block:1px solid var(--border);margin:32px 0;font:14px/1.5 system-ui}
+.j7-stage{color:var(--accent,#779c80)}
+.jd5 .j7-plot circle:focus,.jd5 .j7-plot circle:hover{stroke:currentColor;stroke-width:3}
+.jd5 .j7-plot+small{display:block;margin:8px 0}
+.jd5 .j7-plot svg{max-height:44vh}
 .jr-stack{position:fixed;inset:0 0 0 auto;width:var(--jr-panel);background:var(--bg);border-left:1px solid #8886;display:flex;flex-direction:column;z-index:7000;box-shadow:-5px 0 20px #0001}
 .jr-stack iframe{border:0;flex:1;width:100%;min-height:0;color-scheme:normal}
 .jr-stack[hidden],.jr-stack iframe[hidden]{display:none!important}
@@ -2542,6 +2547,50 @@ function jdShelf(storage,key){
   try{storage.setItem(key,JSON.stringify(data));return true}catch{return false}
  }};
 }
+// Group 7. Only the reader's existing public records participate.
+function j7Stage(r){
+ return new Map([['seedling','Seedling'],['budding','Growing'],['growing','Growing'],['evergreen','Evergreen'],['archived','Archived']]).get(String(r.maturity||'').toLowerCase())||'';
+}
+function j7Trails(rows){
+ const groups=new Map();
+ for(const r of rows){
+  const name=String(r.props?.trail||'').trim();
+  if(!name)continue;
+  if(!groups.has(name))groups.set(name,[]);
+  groups.get(name).push(r);
+ }
+ const order=r=>Number(r.props?.trail_order)>0?Number(r.props.trail_order):Infinity;
+ for(const list of groups.values())list.sort((a,b)=>order(a)-order(b)||String(a.date||'').localeCompare(String(b.date||''))||a.title.localeCompare(b.title));
+ return groups;
+}
+function j7Log(r){
+ const changes=[];
+ for(const value of [].concat(r.props?.revisions||[])){
+  const m=String(value).match(/^(\d{4}-\d\d-\d\d)\s*\|\s*(.+)$/);
+  if(m)changes.push([m[1],m[2]]);
+ }
+ if(r.updated&&r.updated!==r.date&&!changes.some(c=>c[0]===r.updated))changes.push([r.updated,'Last updated']);
+ if(r.date)changes.push([r.date,'Published']);
+ return changes.sort((a,b)=>String(b[0]).localeCompare(String(a[0])));
+}
+function j7Paths(rows,model,me){
+ const seen=new Set([me.key]),path=[me];
+ while(path.length<6){
+  const current=path.at(-1);
+  const score=r=>(model.out.get(current.key).has(r.key)?8:0)+(model.incoming.get(current.key).has(r.key)?4:0)+r.tags.filter(t=>current.tags.includes(t)).length;
+  const next=rows.filter(r=>!seen.has(r.key)&&score(r)>0).sort((a,b)=>score(b)-score(a)||a.title.localeCompare(b.title))[0];
+  if(!next)break;
+  seen.add(next.key);path.push(next);
+ }
+ return path;
+}
+function j7Slice(rows,model,cutoff){
+ const visible=rows.filter(r=>r.date&&r.date<=cutoff),keys=new Set(visible.map(r=>r.key));
+ let edges=0;
+ for(const k of keys)for(const to of model.out.get(k).keys())if(keys.has(to))edges++;
+ return {visible,keys,edges};
+}
+
 function jdStart(a,controls,panel,signal){
  if(window!==window.top)return;
  function ready(){
@@ -2565,6 +2614,20 @@ function jdStart(a,controls,panel,signal){
   const launch=btn('Discover',()=>open('Map'),'jr-btn');
   const bookmark=btn('',()=>toggle(me),'jr-btn');
   controls.append(launch,bookmark);
+  if(a.querySelector){
+   const meta=a.querySelector(':scope > .meta');
+   if(meta&&j7Stage(me)&&!meta.querySelector('.pa-mat')&&me.kind==='note'){
+    const badge=el('span',j7Stage(me),'j7-stage');meta.append(badge);
+   }
+   const name=String(me.props?.trail||'').trim(),trail=j7Trails(rows).get(name);
+   if(trail){
+    const pos=trail.indexOf(me),bar=el('nav','','j7-trail');
+    bar.setAttribute('aria-label','Reading trail');
+    const link=(r,prefix)=>{if(r){const l=el('a',prefix+r.title);l.href=r.url;bar.append(l)}};
+    link(trail[pos-1],'← ');bar.append(btn(name+' · '+(pos+1)+' / '+trail.length,()=>open('Trails',name),'jr-btn'));link(trail[pos+1],'Next → ');
+    const end=a.querySelector('.jw-end,.footnotes,.share,.comments');if(end)end.before(bar);else a.append(bar);
+   }
+  }
   function sync(){
    const yes=saved.get().includes(key);bookmark.textContent=yes?'Saved':'Save';
    bookmark.setAttribute('aria-pressed',String(yes));
@@ -2592,7 +2655,7 @@ function jdStart(a,controls,panel,signal){
    head.append(link,btn(yes?'Unsave':'Save',()=>toggle(r)));
    if(r.key!==key)head.append(btn('Panel',()=>go(r)));
    head.append(btn('Map',()=>{focus=r;open('Map')}));
-   box.append(head,el('small',[why,r.kind,r.date,r.tags.slice(0,3).map(t=>'#'+t).join('  ')].filter(Boolean).join('  ·  ')));
+   box.append(head,el('small',[why,r.kind,j7Stage(r),r.date,r.tags.slice(0,3).map(t=>'#'+t).join('  ')].filter(Boolean).join('  ·  ')));
    const text=quote||jdPlain(r.excerpt||r.body);
    if(text)box.append(el(quote?'blockquote':'p',text.length>330?text.slice(0,330)+'…':text));
    const image=r.cover||r.body.match(/!\[[^\]]*\]\(([^)\s]+)/)?.[1];
@@ -2625,7 +2688,7 @@ function jdStart(a,controls,panel,signal){
    top.append(el('strong','Discover'),btn('Random',()=>{
     const pool=rows.filter(r=>r.key!==key);if(pool.length)go(pool[Math.floor(Math.random()*pool.length)]);
    }),btn('Close',()=>dialog.close()));
-   for(const t of ['Map','Backlinks','Topics','All pages','Saved','History']){
+   for(const t of ['Map','Backlinks','Trails','Timeline','Revisions','Topics','All pages','Saved','History']){
     const b=btn(t,()=>open(t));b.setAttribute('aria-pressed',String(t===tab));tabs.append(b);
    }
    dialog.append(top,tabs,main);
@@ -2643,7 +2706,57 @@ function jdStart(a,controls,panel,signal){
      main.append(nav);
     }
    }
-   if(tab==='Saved'||tab==='History'){
+   if(tab==='Trails'){
+    const groups=j7Trails(rows);
+    const picks=el('div','','jd-row');
+    picks.append(btn('From this page',()=>open('Trails')));
+    for(const [name,trail] of groups)picks.append(btn(name+' · '+trail.length,()=>open('Trails',name)));
+    main.append(picks,el('strong',topic||'Follow the connections'));
+    const trail=groups.get(topic)||j7Paths(rows,model,me);
+    if(topic){
+     const url=new URL(me.url);url.searchParams.set('trail',topic);
+     const share=el('a','Permalink');share.href=url.href;picks.append(share);
+    }
+    if(!topic&&trail.length===1)main.append(el('p','No linked pages or shared tags yet. Choose another starting point in All pages.'));
+    list(trail,r=>(trail.indexOf(r)+1)+' / '+trail.length+(r===me?' · Current page':''));
+   }else if(tab==='Revisions'){
+    main.append(el('strong',me.title),el('p',j7Stage(me)||'No maturity selected'));
+    const entries=j7Log(me);
+    for(const [date,note] of entries){
+     const line=el('div','','jd-card');line.append(el('small',date),el('p',note));main.append(line);
+    }
+    if(!entries.length)main.append(el('p','No dates recorded.'));
+    const post=me.kind==='post';
+    const path=(post?'blogs/commits/main/posts/':'notes/commits/main/n/')+encodeURIComponent(me.id)+(post?'.html':'.md');
+    const log=el('a','Full file history on GitHub ↗');log.href='https://github.com/emsuregot/'+path;log.target='_blank';log.rel='noopener noreferrer';main.append(log);
+   }else if(tab==='Timeline'){
+    const dates=[...new Set(rows.map(r=>r.date).filter(Boolean))].sort();
+    if(!dates.length){main.append(el('p','No dated pages yet.'));return}
+    const bar=el('input'),summary=el('output'),plot=el('div','','j7-plot'),caption=el('small');
+    bar.type='range';bar.min=0;bar.max=dates.length-1;bar.value=dates.length-1;bar.style.width='100%';bar.setAttribute('aria-label','Published through date');
+    main.append(summary,bar,plot,caption,el('small','Current links between pages published by the selected date. Undated pages are excluded.'));
+    function paint(){
+     const date=dates[+bar.value],s=j7Slice(rows,model,date);
+     summary.textContent=date+' · '+s.visible.length+' pages · '+s.edges+' directed links';
+     bar.setAttribute('aria-valuetext',date);plot.replaceChildren();
+     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+     svg.setAttribute('viewBox','0 0 600 340');svg.style.cssText='position:static;display:block;width:100%;height:auto;opacity:1';
+     const points=new Map(),ordered=rows.filter(r=>r.date).sort((a,b)=>a.date.localeCompare(b.date)||a.key.localeCompare(b.key));
+     ordered.forEach((r,i)=>{if(s.keys.has(r.key)){const t=i*2.4,d=Math.sqrt((i+.3)/ordered.length);points.set(r.key,[300+270*d*Math.cos(t),170+150*d*Math.sin(t)])}});
+     function shape(name,attrs){const n=document.createElementNS(svg.namespaceURI,name);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);svg.append(n);return n}
+     for(const [k,[x,y]] of points)for(const to of out.get(k).keys())if(points.has(to)){
+      const [x2,y2]=points.get(to);shape('line',{x1:x,y1:y,x2,y2,stroke:'currentColor',opacity:'.26'});
+     }
+     for(const [k,[cx,cy]] of points){
+      const r=by.get(k),dot=shape('circle',{cx,cy,r:k===key?10:7,fill:r.kind==='post'?'#bd9257':'#779c80',tabindex:0,role:'button','aria-label':r.title});
+      dot.style.cursor='pointer';dot.onfocus=dot.onmouseenter=()=>caption.textContent=r.title;
+      dot.onclick=()=>{focus=r;open('Map')};dot.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();dot.onclick()}};
+     }
+     plot.append(svg);caption.textContent='Sage · notes    /    Ochre · posts    /    Select a dot to explore';
+    }
+    bar.oninput=paint;paint();
+   }else if(tab==='Saved'||tab==='History'){
+
     const hist=tab==='History',shelf=hist?recent:saved;
     main.append(el('small','Stored in this browser on '+location.hostname+'.'));
     if(hist){
@@ -2702,6 +2815,8 @@ function jdStart(a,controls,panel,signal){
    dialog.scrollTop=0;
    if(dialog.open)tabs.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
   }
+  const trailName=new URLSearchParams(location.search).get('trail');
+  if(trailName&&j7Trails(rows).has(trailName)){open('Trails',trailName);return}
   const topicName=new URLSearchParams(location.search).get('topic');
   if(topicName&&rows.some(r=>r.tags.includes(topicName)))open('Topics',topicName);
  }
