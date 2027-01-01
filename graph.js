@@ -35,6 +35,7 @@ function createGraph(options) {
     shown.forEach(function (node) { keys[node.key] = true; });
     shownEdges = edges.filter(function (edge) { return keys[edge.a.key] && keys[edge.b.key]; });
     heat = Math.max(heat, 0.5);
+    wake();
 
     const loose = nodes.filter(function (node) { return node.degree === 0; }).length;
 
@@ -59,6 +60,8 @@ function createGraph(options) {
     });
 
     edges = data.edges;
+    hover = drag = pan = null;
+    canvas.removeAttribute("title");
     fitted = Boolean(Object.keys(old).length);
     heat = 1;
     refilter();
@@ -159,15 +162,16 @@ function createGraph(options) {
   }
 
   function colors() {
-    const css = getComputedStyle(document.documentElement);
-    const dark = document.documentElement.getAttribute("data-theme") === "dark";
+    const css = getComputedStyle(canvas);
+    const dark = document.documentElement.getAttribute("data-theme")==="dark" || (!document.documentElement.hasAttribute("data-theme") && systemTheme.matches);
 
     return {
       text: css.getPropertyValue("--text").trim() || "#222",
       muted: css.getPropertyValue("--muted").trim() || "#777",
       line: css.getPropertyValue("--border").trim() || "#ddd",
       bg: css.getPropertyValue("--bg").trim() || "#fff",
-      note: dark ? "#8fa8ff" : "#4f6df0",
+      note: css.getPropertyValue("--accent").trim() || (dark ? "#8fa58b" : "#526d50"),
+      pointer: css.getPropertyValue("--p1-focus").trim() || (dark ? "#e3b56d" : "#b98434"),
       post: css.getPropertyValue("--text").trim() || "#222"
     };
   }
@@ -219,8 +223,8 @@ function createGraph(options) {
     shownEdges.forEach(function (edge) {
       const lit = focus && focus[edge.a.key] && focus[edge.b.key] && (edge.a === hover || edge.b === hover);
 
-      ctx.globalAlpha = focus ? (lit ? 1 : 0.08) : 0.5;
-      ctx.strokeStyle = lit ? c.text : c.muted;
+      ctx.globalAlpha = focus ? (lit ? 0.94 : 0.08) : 0.36;
+      ctx.strokeStyle = lit ? c.note : c.muted;
       ctx.lineWidth = (lit ? 1.6 : 1) * (edge.w ? Math.min(3, 0.6 + edge.w) : 1) / view.k;
       ctx.setLineDash(edge.dashed ? [4 / view.k, 4 / view.k] : []);
       ctx.beginPath();
@@ -241,7 +245,7 @@ function createGraph(options) {
           const tipY = to.y - Math.sin(ang) * (radius(to) + 2);
           const s = 5 / Math.sqrt(view.k);
 
-          ctx.fillStyle = lit ? c.text : c.muted;
+          ctx.fillStyle = lit ? c.note : c.muted;
           ctx.beginPath();
           ctx.moveTo(tipX, tipY);
           ctx.lineTo(tipX - Math.cos(ang - 0.45) * s * 1.6, tipY - Math.sin(ang - 0.45) * s * 1.6);
@@ -252,7 +256,7 @@ function createGraph(options) {
       }
     });
 
-    ctx.font = (12 / view.k) + "px Georgia, serif";
+    const labels=[];
     ctx.textAlign = "center";
 
     shown.forEach(function (node) {
@@ -272,21 +276,50 @@ function createGraph(options) {
 
       ctx.fill();
 
-      if (node.current) {
-        ctx.strokeStyle = c.text;
+      if (node.current || node.kind==="here" || node===hover) {
+        ctx.strokeStyle = c.pointer;
         ctx.lineWidth = 1.5 / view.k;
         ctx.beginPath();
         ctx.arc(node.x, node.y, r + 4, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      if (match || node === hover || (focus && focus[node.key]) || (view.k > (shown.length > 300 ? 1.6 : 0.7) && !dim)) {
-        ctx.fillStyle = c.text;
-        ctx.fillText(node.label.length > 28 ? node.label.slice(0, 27) + "…" : node.label, node.x, node.y + r + 14 / view.k);
+      if(match || node===hover || node.current || node.kind==="here" || (focus && focus[node.key]) ||
+          (view.k>(shown.length>300?1.6:0.7) && !dim)){
+        const priority=node===hover?0:match?1:(node.current||node.kind==="here")?2:3;
+        labels.push({node,r,priority,alpha:ctx.globalAlpha});
       }
     });
 
+    // Place the hovered label first, then reserve ink for the current page.
+    ctx.setTransform(ratio,0,0,ratio,0,0);
+    ctx.font='12px Inter, system-ui, sans-serif';
+    const used=[];
+    const maxLabels=Math.min(110,Math.ceil(w*h/1400));
+    const blocks=shown.length<=160?shown.map(n=>({x:n.x*view.k+view.x,y:n.y*view.k+view.y,r:radius(n)*view.k+2})):[];
+    for(const {node,r,priority,alpha} of labels.sort((a,b)=>a.priority-b.priority)){
+      if(used.length>=maxLabels)break;
+      const x=node.x*view.k+view.x,y=node.y*view.k+view.y;
+      if(x<0||x>w||y<0||y>h)continue;
+      let text=String(node.label||'').slice(0,60);
+      const limit=Math.max(20,Math.min(w-20,priority===0?310:170));
+      while(text.length>1&&ctx.measureText(text+'…').width>limit)text=text.slice(0,-1);
+      if(text!==node.label)text+='…';
+      const half=ctx.measureText(text).width/2+3;
+      const cx=Math.max(half+3,Math.min(x,w-half-3));
+      const delta=r*view.k+13+(node.current?4:0);
+      for(const cy of [y+delta,y-delta]){
+        if(cy<9||cy>h-9)continue;
+        if(used.some(b=>Math.abs(cx-b.x)<half+b.half+3&&Math.abs(cy-b.y)<17))continue;
+        if(priority>0&&blocks.some(b=>Math.abs(cx-b.x)<half+b.r&&Math.abs(cy-b.y)<7+b.r))continue;
+        ctx.globalAlpha=alpha;
+        ctx.lineJoin='round';ctx.strokeStyle=c.bg;ctx.lineWidth=3;
+        ctx.strokeText(text,cx,cy+4);ctx.fillStyle=c.text;ctx.fillText(text,cx,cy+4);
+        used.push({x:cx,y:cy,half});break;
+      }
+    }
     ctx.globalAlpha = 1;
+
   }
 
   function point(event) {
@@ -337,6 +370,7 @@ function createGraph(options) {
       view.y = pan.vy + p.y - pan.y;
     } else {
       hover = nodeAt(p);
+      canvas.title = hover ? hover.label : "";
       canvas.style.cursor = hover ? "pointer" : "grab";
     }
   });
@@ -350,7 +384,7 @@ function createGraph(options) {
     pan = null;
   });
 
-  canvas.addEventListener("pointerleave", function () { hover = null; });
+  canvas.addEventListener("pointerleave", function () { hover = null; canvas.removeAttribute("title"); });
 
   // A finger that starts scrolling the page takes the pointer away: let go of whatever was held.
   canvas.addEventListener("pointercancel", function () { drag = null; pan = null; hover = null; });
@@ -371,24 +405,62 @@ function createGraph(options) {
     view.k = next;
   }, { passive: false });
 
-  if (options.search) options.search.addEventListener("input", function () { heat = Math.max(heat, 0.1); });
+  if (options.search) options.search.addEventListener("input", function () { heat = Math.max(heat, 0.1); wake(); });
   if (options.loose) options.loose.addEventListener("change", function () { refilter(); });
-  if (options.fit) options.fit.addEventListener("click", function () { fit(); });
+  if (options.fit) options.fit.addEventListener("click", function () { fit(); wake(); });
 
-  function frame() {
-    if (!canvas.isConnected) {
-      return;
-    }
-
-    if (canvas.offsetParent !== null) {
-      tick();
-      draw();
-    }
-
-    requestAnimationFrame(frame);
+  // A sleeping graph resumes when its data, geometry, input or theme changes.
+  let pending = 0, dead = false, visible = !('IntersectionObserver' in window);
+  const life = new AbortController();
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+  const watch = (node,type,fn) => node?.addEventListener(type,fn,{signal:life.signal});
+  function wake(){
+    if(!pending && visible && !document.hidden && !dead) pending=requestAnimationFrame(frame);
   }
+  function stop(){
+    if(pending) cancelAnimationFrame(pending);
+    pending=0;
+  }
+  function observerChange(){
+    if(!canvas.isConnected) dispose();
+    else wake();
+  }
+  const intersection = visible ? null : new IntersectionObserver(entries=>{
+    visible=entries[entries.length-1].isIntersecting;
+    if(visible) observerChange(); else stop();
+  });
+  intersection?.observe(canvas);
+  const sizing = new ResizeObserver(()=>{
+    if(canvas.clientWidth && canvas.clientHeight && (canvas.clientWidth!==width || canvas.clientHeight!==height)) fitted=false;
+    observerChange();
+  });
+  sizing.observe(canvas);
+  const changes = new MutationObserver(records=>{
+    if(!canvas.isConnected){dispose();return}
+    if(records.some(r=>r.type==='attributes'))wake();
+  });
+  changes.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class','style']});
+  changes.observe(document.body,{attributes:true,attributeFilter:['class','style']});
+  const host=canvas.closest('#app')||canvas.parentElement;
+  if(host)changes.observe(host,{childList:true,subtree:true});
+  function dispose(){
+    dead=true;stop();life.abort();intersection?.disconnect();sizing.disconnect();changes.disconnect();
+  }
+  for(const event of ['pointerdown','pointermove','pointerup','pointercancel','pointerleave','wheel'])watch(canvas,event,wake);
+  watch(window,'resize',wake);
+  watch(document,'visibilitychange',()=>{if(document.hidden)stop();else observerChange()});
+  watch(document.fonts,'loadingdone',wake);
+  watch(reduced,'change',wake);watch(systemTheme,'change',wake);
+  function frame(){
+    pending=0;
+    if(!canvas.isConnected){dispose();return}
+    if(!visible||document.hidden||!canvas.clientWidth||!canvas.clientHeight)return;
+    if(!reduced.matches)tick();
+    draw();
+    if(!reduced.matches && heat>=0.01 && shown.length)wake();
+  }
+  wake();
 
-  requestAnimationFrame(frame);
-
-  return { setData: setData, physics: phys, reheat: function () { heat = Math.max(heat, 0.8); }, refit: function () { fitted = false; }, fit: fit, zoom: function (f) { view.x = width / 2 - (width / 2 - view.x) * Math.min(4, Math.max(0.15, view.k * f)) / view.k; view.y = height / 2 - (height / 2 - view.y) * Math.min(4, Math.max(0.15, view.k * f)) / view.k; view.k = Math.min(4, Math.max(0.15, view.k * f)); } };
+  return { setData: setData, physics: phys, dispose: dispose, reheat: function () { heat = Math.max(heat, 0.8); wake(); }, refit: function () { fitted = false; wake(); }, fit: function(){ fit(); wake(); }, zoom: function (f) { wake(); view.x = width / 2 - (width / 2 - view.x) * Math.min(4, Math.max(0.15, view.k * f)) / view.k; view.y = height / 2 - (height / 2 - view.y) * Math.min(4, Math.max(0.15, view.k * f)) / view.k; view.k = Math.min(4, Math.max(0.15, view.k * f)); } };
 }
