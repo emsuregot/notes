@@ -4210,3 +4210,127 @@ setup();
 const app=doc.getElementById('app');
 if(app)new MutationObserver(setup).observe(app,{childList:true});
 })();
+
+/* JEFFNET P3 · Hybrid pointer */
+;(() => {
+  if (typeof window === 'undefined' || !window.matchMedia || !window.PointerEvent) return;
+  const doc = document;
+  function mount() {
+    if (doc.getElementById('jn-hybrid')) return;
+    const fine = matchMedia('(any-pointer: fine)');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const contrast = matchMedia('(forced-colors: active)');
+    const layer = doc.createElement('div');
+    layer.id = 'jn-hybrid';
+    layer.setAttribute('aria-hidden','true');
+    const style = doc.createElement('style');
+    style.textContent = `
+      #jn-hybrid {display:none;pointer-events:none;position:fixed;inset:0 auto auto 0;
+        width:0;height:0;z-index:2147483647;color:#38583c}
+      :root[data-theme="dark"] #jn-hybrid {color:#d4f6c6}
+      @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) #jn-hybrid{color:#d4f6c6}}
+      @media(any-pointer:fine) and (forced-colors:none){
+        #jn-hybrid[data-icon]{display:block}
+        html [data-jn-pointer],html[data-jn-pointer]{cursor:none!important}
+      }
+      #jn-hybrid *{pointer-events:none}
+      #jn-hybrid>span{position:absolute;top:-14px;left:-14px;width:28px;height:28px;will-change:transform}
+      #jn-hybrid svg{display:block;width:28px;height:28px;filter:drop-shadow(0 0 1px var(--bg,#fff))}
+      #jn-hybrid .jn-orbit{display:none}
+      #jn-hybrid[data-icon="dot"] .jn-orbit{display:block}
+      #jn-hybrid .jn-orbit::before{display:block;content:"";margin:4px;width:20px;height:20px;
+        box-sizing:border-box;border:1px solid;border-radius:50%;opacity:.8}
+      @media(prefers-reduced-motion:no-preference){
+        #jn-hybrid svg,#jn-hybrid .jn-orbit::before{transition:transform 140ms ease}
+        #jn-hybrid[data-press] svg,#jn-hybrid[data-press] .jn-orbit::before{transform:scale(.75)}
+      }`;
+    const tip = doc.createElement('span'), ring = doc.createElement('span');
+    ring.className = 'jn-orbit';
+    layer.append(ring,tip);
+    doc.head.append(style);
+    doc.body.append(layer);
+    const icons = {
+      dot:'<circle r="3" fill="currentColor" stroke="none"/>',
+      hollow:'<circle r="8"/>',
+      external:'<path d="M-7 7L7 -7H-5M7 -7V5"/>',
+      cross:'<path d="M0 -12V-4M0 4V12M-12 0H-4M4 0H12"/>',
+      zoom:'<circle r="8"/><path d="M6 6L12 12M-3 0H3M0 -3V3"/>',
+      time:'<path d="M0 -11V11M-3 -11H3M-3 11H3"/>'
+    };
+    function iconFor(t,pressed) {
+      if (doc.fullscreenElement || !t?.closest || !t.isConnected || !layer.isConnected ||
+          t.closest('dialog,[popover],iframe,video,audio,input,textarea,select,option,[contenteditable]:not([contenteditable=false]),[draggable=true],:disabled,[role=textbox],[role=slider],.jr-grip,.jb-viewport,.p1-scroll[data-dragging],.jb-full')) return '';
+      if (t.closest('canvas')) return !pressed && t.matches('canvas.pg-canvas') && t.style.cursor==='pointer' ? 'cross' : '';
+      if (t.closest('.images img,.photo button')) return 'zoom';
+      const link = t.closest('a[href]');
+      if (link) {
+        try {
+          const url = new URL(link.getAttribute('href'), doc.baseURI);
+          if (url.origin!==location.origin && !/^(?:www\.|notes\.)?jeffnet\.blog$/i.test(url.hostname)) return 'external';
+        } catch {}
+        return 'hollow';
+      }
+      if (t.closest('.p1-calendar') && !t.closest('.p1-card')) return 'time';
+      if (t.closest('button,summary,label,[role=button],[role=link]')) return 'hollow';
+      if (t.closest('p,li,blockquote,code,pre,kbd,math,.katex,h1,h2,h3,h4,h5,h6,figcaption,td,th,dt,dd,time,.jn-sidenote,.hp-quote,.jh-meta,caption')) return '';
+      return 'dot';
+    }
+    let target=null, icon='', x=0,y=0,rx=0,ry=0,frame=0,scrollFrame=0,mouse=false,held=false;
+    function put(el,a,b){el.style.transform='translate3d('+a+'px,'+b+'px,0)'}
+    function ease(){
+      frame=0;
+      rx+=(x-rx)*.32;ry+=(y-ry)*.32;
+      if (Math.abs(x-rx)+Math.abs(y-ry)>.3) frame=requestAnimationFrame(ease);
+      else {rx=x;ry=y}
+      put(ring,rx,ry);
+    }
+    function clear(){
+      target?.removeAttribute('data-jn-pointer');target=null;
+      layer.removeAttribute('data-icon');layer.removeAttribute('data-press');icon='';
+      cancelAnimationFrame(frame);frame=0;
+    }
+    function leave(){
+      mouse=held=false;clear();cancelAnimationFrame(scrollFrame);scrollFrame=0;
+    }
+    function paint(t){
+      if (!mouse || !fine.matches || contrast.matches || doc.hidden) return clear();
+      const next=iconFor(t,held);
+      if (!next || (held && next==='dot')) return clear();
+      if (next!==icon) {
+        clear();
+        tip.innerHTML='<svg aria-hidden="true" viewBox="-14 -14 28 28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">'+icons[next]+'</svg>';
+        icon=next;layer.dataset.icon=icon;rx=x;ry=y;put(ring,x,y);
+      }
+      if (t!==target) {
+        target?.removeAttribute('data-jn-pointer');target=t;
+        target.setAttribute('data-jn-pointer','');
+      }
+      if (layer.hasAttribute('data-press')!==held) layer.toggleAttribute('data-press',held);
+      put(tip,x,y);
+      if (icon==='dot'){
+        if (reduced.matches) {cancelAnimationFrame(frame);frame=0;put(ring,x,y)}
+        else if (!frame) frame=requestAnimationFrame(ease);
+      }
+    }
+    function move(e){
+      if (e.pointerType!=='mouse' || (e.buttons & ~1)) return leave();
+      mouse=true;held=!!(e.buttons&1);x=e.clientX;y=e.clientY;
+      paint(e.target);
+    }
+    function refresh(){
+      if (mouse && !scrollFrame) scrollFrame=requestAnimationFrame(()=>{
+        scrollFrame=0;if(mouse)paint(doc.elementFromPoint(x,y));
+      });
+    }
+    // Bubble after the graph has updated its hit test. Never intercept site shortcuts.
+    doc.addEventListener('pointermove',move,{passive:true});
+    doc.addEventListener('pointerdown',move,{capture:true,passive:true});
+    doc.addEventListener('pointerup',e=>{move(e);refresh()},{capture:true,passive:true});
+    doc.addEventListener('pointerout',e=>{if(!e.relatedTarget)leave();else refresh()},true);
+    for (const event of ['pointercancel','dragstart','visibilitychange','fullscreenchange','contextmenu','keydown']) doc.addEventListener(event,leave,true);
+    for (const event of ['blur','pagehide']) window.addEventListener(event,leave);
+    for (const event of ['scroll','resize','click']) window.addEventListener(event,refresh,{capture:true,passive:true});
+    for (const media of [fine,reduced,contrast]) media.addEventListener('change',leave);
+  }
+  if(doc.body)mount();else doc.addEventListener('DOMContentLoaded',mount,{once:true});
+})();
