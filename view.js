@@ -294,7 +294,7 @@ reg(from, "post", p.title || p.slug, BLOG + "posts/" + p.slug + ".html");
 label[from] = p.title || label[from];
 
 while ((m = wiki.exec(body))) {
-var t = m[1].split("|")[0].split("#")[0].trim();
+var t = m[1].split("|")[0].split("#")[0].trim().replace(/^note:/i,"");
 
 if (/^post:/i.test(t)) { link(from, "p:" + t.slice(5).trim()); } else if (/^[A-Za-z0-9_-]+$/.test(t)) { link(from, "n:" + t); }
 }
@@ -593,13 +593,22 @@ var match;
 
 while ((match = pattern.exec(body))) {
 var part = wikiParse(match[1] + (match[2] !== undefined ? "|" + match[2] : ""));
-var target = part.target;
+var target = part.target.replace(/^note:/i,"");
 var label = part.label;
+if(target&&!/^post:/i.test(target)){
+ const hit=j41Find(index,target);
+ if(hit)target=hit.id;
+}
 
 if (!target) { continue; }
 
 if (/^post:/i.test(target)) {
-add("p:" + target.slice(5), "post", label || target.slice(5), BLOG + "posts/" + encodeURIComponent(target.slice(5)) + ".html");
+const slug=target.slice(5).trim();
+const postNode=add("p:"+slug,"post",label||slug,BLOG+"posts/"+encodeURIComponent(slug)+".html");
+if(postNode)jobs.push(loadPosts().then(rows=>{
+ const hit=j41Find(publicRows(rows,'slug').map(p=>({...p,id:p.slug})),slug);
+ if(hit){postNode.label=label||hit.title||hit.id;postNode.url=BLOG+"posts/"+encodeURIComponent(hit.id)+".html";postNode.key="p:"+hit.id}
+}));
 } else if (/^[a-zA-Z0-9_-]+$/.test(target) && target !== id) {
 var node = add("n:" + target, "note", label || titles[target] || target, "/" + target);
 
@@ -624,21 +633,27 @@ node.label = parseNote(text).meta.title || node.label;
 }
 
 // Links to other notes ([[...]]) that do not exist are marked.
-function markMissing() {
-Array.prototype.forEach.call(app.querySelectorAll("a[data-note]"), function (link) {
-var id = link.getAttribute("data-note");
-
-getText("/n/" + id + ".md").then(function (text) {
-if (link.hasAttribute("data-lazy")) { link.textContent = (parseNote(text).meta.title || "Untitled") + (link.getAttribute("data-heading") ? " \u203a " + link.getAttribute("data-heading") : ""); }
-}).catch(function () {
-var span = document.createElement("span");
-
-span.className = "wiki-missing";
-span.title = "This note does not exist";
-span.textContent = link.textContent;
-link.replaceWith(span);
-});
-});
+function markMissing(index) {
+ const root=app.querySelector('.note-main');
+ const notes=index.map(n=>({...n,kind:'note'}));
+ j41Links(root,notes,false);
+ loadPosts().then(rows=>{
+  if(!root.isConnected)return;
+  const posts=publicRows(rows,'slug').map(p=>({...p,kind:'post',id:p.slug}));
+  j41Links(root,notes.concat(posts));
+  // Only a confirmed missing file is a broken link. Offline reads keep their destination.
+  const checks=new Map();
+  for(const link of root.querySelectorAll('a[data-note]')){
+   const id=link.dataset.note;
+   if(!/^[a-zA-Z0-9_-]+$/.test(id)||notes.some(n=>n.id===id)||link.href.startsWith(BLOG))continue;
+   if(!checks.has(id))checks.set(id,fetch('/n/'+id+'.md',{cache:'no-cache'}).then(r=>r.status===404).catch(()=>false));
+   checks.get(id).then(missing=>{
+    if(!missing||!link.isConnected||link.dataset.note!==id)return;
+    const span=document.createElement('span');
+    span.className='wiki-missing';span.title='This note does not exist';span.textContent=link.textContent;link.replaceWith(span);
+   });
+  }
+ });
 }
 
 // The headings of a note, as a short list to jump around the page.
@@ -972,7 +987,7 @@ noteHtml({ title: note.meta.title, date: note.meta.date, time: note.meta.time, b
 shareHtml(id, note.meta.title || "Untitled") +
 (listed ? '<section class="comments" aria-label="Comments"><h2 class="comments-title">Comments</h2><div class="comments-box"></div></section>' : "") +
 '</div><aside class="note-side"></aside></div>';
-markMissing();
+markMissing(index);
 hydrateEmbeds(app.querySelector(".note-main"), ["note:" + id]);
 setTimeout(jumpToHeading, 350);
 
@@ -2114,6 +2129,78 @@ setTimeout(function () { button.classList.remove("is-done"); }, 1600);
 });
 })();
 
+// Group 4.1 — only pass public index entries into this resolver.
+function j41URL(raw,base){
+ if(!raw||raw.startsWith('#'))return;
+ try{
+  const u=new URL(raw,base);
+  if(u.username||u.password||u.search||!/^https?:$/.test(u.protocol)||u.port)return;
+  const p=decodeURIComponent(u.pathname);
+  if(u.hostname==='notes.jeffnet.blog'){
+   const legacy=p==='/'&&u.hash.match(/^#\/?([\w-]+)$/);
+   if(legacy&&!legacy[1].startsWith('folder-'))return {kind:'note',id:legacy[1],hash:''};
+   const n=p.match(/^\/(?:n\/([\w-]+)\.md|([\w-]+)(?:\.html)?\/?)$/);
+   if(n&&!/^(edit|private|index|404)$/i.test(n[1]||n[2]))return {kind:'note',id:n[1]||n[2],hash:u.hash};
+  }
+  if(u.hostname==='jeffnet.blog'||u.hostname==='www.jeffnet.blog'||u.hostname==='notes.jeffnet.blog'){
+   const m=p.match(/^\/posts\/([\p{L}\p{N}_.-]+?)(?:\.html|\/)?$/u);
+   if(m)return {kind:'post',id:m[1],hash:u.hash};
+  }
+ }catch{}
+}
+function j41Find(rows,raw,kind){
+ const norm=s=>String(s||'').trim().normalize('NFC').toLowerCase();
+ const name=norm(raw).replace(/\.md$/,'');
+ const pool=rows.filter(x=>!kind||x.kind===kind);
+ let hits=pool.filter(x=>x.id===raw);
+ if(!hits.length)hits=pool.filter(x=>norm(x.id)===name);
+ if(!hits.length){
+  const parts=name.split('/'),title=parts.pop(),folder=parts.join('/');
+  hits=pool.filter(x=>{
+   const dir=norm(x.folder||(x.path||[]).join('/'));
+   const aliases=Array.isArray(x.aliases)?x.aliases:String(x.aliases||'').split(',');
+   return (!folder||dir===folder||dir.endsWith('/'+folder))&&[x.title,...aliases].some(n=>norm(n)===title);
+  });
+ }
+ return hits.length===1?hits[0]:hits.length?false:null;
+}
+function j41Links(root,rows,complete=true){
+ function apply(node){
+  if(node.closest('pre,code,.comments,.share,.jb,.jr-controls,.jw-tools,.see-also,.post-links,.jw-related'))return;
+  const d=node.dataset,raw=node.getAttribute('href')||'',label=node.textContent.trim();
+  const wiki=d.j41Target,kind=wiki?.match(/^(note|post):/i)?.[1].toLowerCase();
+  const value=wiki?.replace(/^(note|post):/i,'').trim();
+  const route=wiki?(/^https?:\/\/|^\//i.test(value)?j41URL(value,location.href):null):j41URL(raw,location.href);
+  let item=route?j41Find(rows,route.id,route.kind):wiki?j41Find(rows,value,kind):null;
+  if(item===false){
+   if(complete&&wiki&&node.tagName==='A'){
+    const span=document.createElement('span');span.className='wiki-missing wiki-ambiguous';span.title='Ambiguous link. Specify a folder or ID.';span.textContent=d.j41Label||wiki;node.replaceWith(span);
+   }
+   return;
+  }
+  if(!item)return;
+  if(!complete&&wiki&&kind!=='note'&&!route&&node.tagName!=='A')return;
+  const hash=d.j41Hash||route?.hash||'';
+  const href=(item.kind==='post'?'https://jeffnet.blog/posts/'+encodeURIComponent(item.id)+'.html':'https://notes.jeffnet.blog/'+encodeURIComponent(item.id))+hash;
+  const a=node.tagName==='A'?node:document.createElement('a');
+  if(a!==node){Object.assign(a.dataset,d);a.textContent=label;node.replaceWith(a)}
+  a.href=href;a.classList.remove('link-out','wiki-missing');a.classList.add('link-in');
+  if(a.target==='_blank')a.removeAttribute('target');
+  if(item.kind==='note')a.dataset.note=item.id;
+  const auto=wiki?!d.j41Label:!d.j41Label&&(d.lazy||label===raw||label===route?.id||(item.kind==='note'&&(label==='note'||label.startsWith('note › ')))||label===route?.id+' › '+d.heading);
+  const heading=d.j41Heading||d.heading||(label.startsWith('note › ')?label.slice(7):'');
+  if(auto&&!a.children.length)a.textContent=(item.title||item.id)+(heading?' › '+heading:'');
+ }
+ const scan=box=>box.querySelectorAll('a[href],[data-j41-target]').forEach(apply);
+ scan(root);
+ if(!complete)return;
+ const observer=new MutationObserver(changes=>{
+  for(const change of changes)for(const child of change.addedNodes){
+   if(child.nodeType===1&&child.matches('.embed-body,.embed-body *')){if(child.matches('a[href],[data-j41-target]'))apply(child);scan(child)}
+  }
+ });
+ observer.observe(root,{childList:true,subtree:true});
+}
 ;(function jeffnetReading(){
 'use strict';
 const doc=document,body=doc.body,root=doc.documentElement;
@@ -2168,10 +2255,27 @@ body.jr-custom :is(.article,.note-main) :is(p:not(.meta,.crumbs),li,blockquote){
 .jr-clean .note-layout,body.jr-clean.post-app main#app{display:block!important}
 body.jr-clean.post-app main#app>.view{max-width:var(--jr-width,720px)!important;margin:0 auto!important;height:100dvh!important;padding:32px 20px!important;box-sizing:border-box}
 body.jr-clean.has-side main{max-width:none!important}body.jr-clean .note-main{max-width:var(--jr-width,720px)!important}
-.jr-reading .jn-sidenote{font:14px/1.55 Inter,system-ui,sans-serif;border:0;border-left:2px solid #87b094;padding:5px 14px;margin:16px 0;overflow-wrap:anywhere}
-.jr-reading .jn-sidenote p{font:inherit!important;margin:6px 0}
-.jr-reading .jn-sidenote summary{cursor:pointer}
-@media(min-width:1000px){.jr-reading .jn-sidenote{float:right;clear:right;width:27%;margin:4px 0 16px 20px}}
+body.jr-reading :is(.article,.note-main) .jn-sidenote{box-sizing:border-box;float:none;clear:none;width:auto;max-width:100%;min-width:0;position:static;margin:1.15rem 0;padding:.65rem .9rem;font:14px/1.55 Inter,system-ui,sans-serif;letter-spacing:normal;overflow-wrap:anywhere;border:0;border-left:2px solid #87b094}
+body.jr-reading .jn-sidenote :is(p,li){font:inherit!important;letter-spacing:normal;margin:.45em 0!important}
+body.jr-reading .jn-sidenote>:last-child{margin-bottom:0!important}
+body.jr-reading .jn-sidenote summary{cursor:pointer;line-height:1.45;margin:0}
+body.jr-reading .jn-sidenote :is(pre,table,img){max-width:100%;overflow:auto}
+body.jr-reading .jn-sidenote table{display:block}
+body.jr-reading .jn-sidenote .jw-initial:first-letter{float:none;font:inherit}
+body.jr-reading :is(.article,.note-main)>.jr-end{clear:right}
+@media(min-width:851px){
+ body.jr-reading :is(.article,.note-main).jr-rail{display:flow-root}
+ body.jr-reading :is(.article,.note-main).jr-rail>details.jn-sidenote{float:right;clear:right;width:var(--jr-rail-width);margin:0 calc(-1 * var(--jr-rail-width) - 24px) 1.25rem 24px}
+}
+@media(min-width:1300px){
+ body.jr-clean.post-app main#app>.view{max-width:none!important;padding-inline:max(24px,calc((100% - var(--jr-width,720px)) / 2))!important}
+}
+body.jr-reading :is(.article,.note-main)>p:not(.meta,.crumbs,.aside,.linkrow){margin-block:1em}
+body.jr-reading :is(.article,.note-main)[data-jw=poetry]>p:not(.meta,.crumbs){margin-block:1.65em}
+body.jr-reading :is(.article,.note-main)>:is(h2,h3,h4){margin-block:1.65em .55em}
+body.jr-reading :is(.article,.note-main)>:is(h2,h3,h4)+p{margin-top:0}
+body.jr-reading .jn-sidenote :is(h2,h3,h4){font:600 1em/1.45 system-ui;margin:.65em 0}
+@media print{body.jr-reading :is(.article,.note-main).jr-rail>details.jn-sidenote{float:none;width:auto;margin:1rem 0}}
 .jr-stack{position:fixed;inset:0 0 0 auto;width:var(--jr-panel);background:var(--bg);border-left:1px solid #8886;display:flex;flex-direction:column;z-index:7000;box-shadow:-5px 0 20px #0001}
 .jr-stack iframe{border:0;flex:1;width:100%;min-height:0;color-scheme:normal}
 .jr-stack[hidden],.jr-stack iframe[hidden]{display:none!important}
@@ -2256,6 +2360,37 @@ window.addEventListener('click',e=>{
  }else openPanel(url,title);
  e.preventDefault();e.stopImmediatePropagation();
 },true);
+function railSize(room){
+ return room>=240?Math.min(264,Math.floor(room-48)):0;
+}
+function margins(a,signal){
+ const notes=a.querySelectorAll(':scope > .jn-sidenote');
+ if(!notes.length)return;
+ let raf=0;
+ function place(){
+  raf=0;
+  const r=a.getBoundingClientRect();
+  let edge=root.clientWidth;
+  for(let p=a.parentElement;p&&p!==body;p=p.parentElement){
+   if(getComputedStyle(p).overflowX!=='visible')edge=Math.min(edge,p.getBoundingClientRect().left+p.clientWidth);
+  }
+  for(const side of doc.querySelectorAll('.pa-right,.note-side,.jr-stack,.sidebar')){
+   const b=side.getBoundingClientRect();
+   if(b.width&&b.left>=r.left&&getComputedStyle(side).visibility!=='hidden')edge=Math.min(edge,b.left);
+  }
+  const w=small.matches||body.classList.contains('jr-split')?0:railSize(edge-r.right);
+  a.classList.toggle('jr-rail',!!w);
+  a.style.setProperty('--jr-rail-width',w+'px');
+ }
+ function queue(){if(!raf)raf=requestAnimationFrame(place)}
+ const ro=new ResizeObserver(queue);
+ for(const node of [a,a.parentElement,...doc.querySelectorAll('.pa-right,.note-side,.sidebar')])ro.observe(node);
+ const mo=new MutationObserver(queue);mo.observe(body,{attributes:true,attributeFilter:['class']});
+ window.addEventListener('resize',queue,{signal});
+ doc.addEventListener('transitionend',queue,{signal});
+ signal.addEventListener('abort',()=>{ro.disconnect();mo.disconnect();cancelAnimationFrame(raf)},{once:true});
+ place();
+}
 let article,cleanup=()=>{},settings,outline;
 function setup(){
  const next=doc.querySelector('.note-main')||(body.dataset.page==='post'&&(!body.dataset.publish||body.dataset.publish<=nowStamp())?doc.querySelector('article.article'):null);
@@ -2319,8 +2454,9 @@ function setup(){
  }
  for(const note of a.querySelectorAll('aside.jn-sidenote')){
   const d=el('details','jn-callout jn-sidenote'),label=note.querySelector('.jn-caption');
-  d.append(el('summary','',label?.textContent||'Sidenote'));label?.remove();d.append(...note.childNodes);d.open=!small.matches;note.replaceWith(d);
+  const summary=el('summary');if(label)summary.append(...label.childNodes);else summary.textContent='Sidenote';d.append(summary);label?.remove();d.append(...note.childNodes);d.open=!small.matches;note.replaceWith(d);
  }
+ margins(a,ac.signal);
  a.addEventListener('click',e=>{
   const ref=e.target.closest('.fn-ref');if(!ref)return;
   const text=doc.getElementById(ref.hash.slice(1));if(!text)return;

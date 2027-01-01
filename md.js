@@ -70,8 +70,16 @@ function wikiParse(raw) {
 // It returns { id, title } or null. The public page has none: it takes the target as a link name,
 // and view.js fills in the title of each linked note afterwards.
 // Forms: [[Note]] [[Note|words]] [[Note#Heading]] [[Note#Heading|words]] [[#Heading]] [[post:address#Heading|words]]
-function wikiHtml(raw) {
+function wikiHtml(raw){
+ const p=wikiParse(raw),html=wikiHtml41Base(raw);
+ if(!p.target)return html;
+ const attrs=' data-j41-target="'+esc(p.target)+'" data-j41-label="'+esc(p.label)+'"'+
+  (p.heading?' data-j41-heading="'+esc(p.heading)+'" data-j41-hash="#'+esc(jnJump(p.heading))+'"':'');
+ return html.replace(/^<(a|span) /,(_,tag)=>'<'+tag+attrs+' ');
+}
+function wikiHtml41Base(raw) {
   var part = wikiParse(raw);
+  part.target=part.target.replace(/^note:/i,"").trim();
 
   // [[#Heading]]: a jump inside this note.
   if (!part.target && part.heading) {
@@ -80,7 +88,8 @@ function wikiHtml(raw) {
 
   // [[post:address|words]] is a link to a post on the blog.
   if (/^post:/i.test(part.target)) {
-    var slug = part.target.slice(5).replace(/[^a-zA-Z0-9-]/g, "");
+    var slug = part.target.slice(5).trim();
+    if(!/^[\p{L}\p{N}_.-]+$/u.test(slug))return '<span class="wiki-missing">'+esc(part.label||slug)+'</span>';
 
     return linkHtml(part.label || slug, BLOG_SITE + "posts/" + slug + ".html" + (part.heading ? "#" + jnJump(part.heading) : ""));
   }
@@ -91,9 +100,10 @@ function wikiHtml(raw) {
     return '<span class="wiki-missing" title="No note with this name">' + esc(part.label || part.target) + "</span>";
   }
 
-  var id = found ? found.id : part.target.replace(/[^a-zA-Z0-9_-]/g, "");
+  if(!found&&!/^[\w-]+$/.test(part.target))return '<span class="wiki-missing">'+esc(part.label||part.target)+'</span>';
+  var id = found ? found.id : part.target;
   var words = part.label || (found ? found.title + (part.heading ? " \u203a " + part.heading : "") : "");
-  var href = part.heading ? "/" + id + "#" + jnJump(part.heading) : "/#" + id;
+  var href = part.heading ? "/" + id + "#" + jnJump(part.heading) : "/" + id;
 
   return '<a class="wikilink link-in" href="' + esc(href) + '" data-note="' + esc(id) + '"' + (part.heading ? ' data-heading="' + esc(part.heading) + '"' : "") + (words ? "" : ' data-lazy="1"') + ">" + esc(words || id) + "</a>";
 }
@@ -224,7 +234,7 @@ var web = /^https?:\/\//i.test(href);
 return keep('<a href="' + esc(href) + '"' + (web ? ' target="_blank" rel="noopener noreferrer"' : "") + ">" + saved[Number(picture[1])] + "</a>");
 }
 
-return keep(linkHtml(label, url));
+return keep(linkHtml(label, url).replace('<a ', '<a data-j41-label="1" '));
 });
 
 out = out.replace(/https?:\/\/[^\s<\u0000]*[^\s<.,;:!?)\u0000]/g, function (url) {
