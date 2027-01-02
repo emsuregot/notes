@@ -36,13 +36,23 @@ return '<a href="' + esc(href) + '" class="' + (outside ? "link-out" : "link-in"
 (outside ? ' target="_blank" rel="noopener noreferrer"' : "") + ">" + esc(label) + "</a>";
 }
 
+// Obsidian and web editor share ![caption|480](url). Preserve the original link.
+function pictureLabel(alt) {
+  const label = String(alt || "");
+  const size = label.match(/\|\s*([1-9]\d{0,3})(?:x[1-9]\d{0,3})?\s*$/i);
+  return size ? { text: label.slice(0,size.index).trim(), width: Number(size[1]) } : { text:label, width:0 };
+}
 function imageHtml(alt, url) {
+  const picture = pictureLabel(alt);
+  alt = picture.text;
+  const bounds = picture.width ? ' data-jn-width="' + picture.width +
+    '" style="width:min(100%,' + picture.width + 'px);height:auto;max-width:100%"' : "";
 // ![button: name](address) is a tiny 88x31 web button, shown at its real size.
 if (/^button:/i.test(alt)) {
 return '<img class="web-button" src="' + esc(fixLink(url)) + '" alt="' + esc(alt.replace(/^button:\s*/i, "")) + '" width="88" height="31" loading="lazy">';
 }
 
-return '<img' + (typeof window!=="undefined" && window.jeffnetImageAttrs ? window.jeffnetImageAttrs(fixLink(url)) : "") + ' src="' + esc(fixLink(url)) + '" alt="' + esc(alt) + '" loading="lazy">';
+return '<img' + bounds + (typeof window!=="undefined" && window.jeffnetImageAttrs ? window.jeffnetImageAttrs(fixLink(url)) : "") + ' src="' + esc(fixLink(url)) + '" alt="' + esc(alt) + '" loading="lazy">';
 }
 
 /* ---------- Links between notes ---------- */
@@ -325,7 +335,7 @@ var image = parseImageLine(line);
 
 return "<figure>" +
 '<a href="' + esc(fixLink(image.url)) + '" target="_blank" rel="noopener noreferrer">' + imageHtml(image.alt, image.url) + "</a>" +
-(image.alt ? "<figcaption>" + esc(image.alt) + "</figcaption>" : "") +
+(pictureLabel(image.alt).text ? "<figcaption>" + esc(pictureLabel(image.alt).text) + "</figcaption>" : "") +
 "</figure>";
 });
 

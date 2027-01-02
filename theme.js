@@ -1,4 +1,4 @@
-/* Light and dark mode for the notes. Follows the device until you press the icon,
+/* Light and dark mode for the notes. Defaults to Pergamon until you press the icon,
    then remembers your choice in this browser. Loaded in the head so the page doesn't flash. */
 (function () {
   var root = document.documentElement;
@@ -15,7 +15,7 @@
     return set ? set === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
   }
 
-  if (saved()) { root.setAttribute("data-theme", saved()); }
+  root.setAttribute("data-theme", saved() === "dark" ? "dark" : "light");
 
   document.addEventListener("DOMContentLoaded", function () {
     var button = document.createElement("button");
