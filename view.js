@@ -3939,7 +3939,7 @@ function jhHeader(a,controls,signal){
  const anchor=(label,url)=>{const l=el('a','',label);l.href=url;return l};
  if(!bar){
   bar=el('nav','crumbs');
-  const current=el('span','',title.textContent);current.setAttribute('aria-current','page');bar.append(anchor('Home','/'),' › ',anchor('Writing','/index.html#/writing'),' › ',current);
+  const current=el('span','',title.textContent);current.setAttribute('aria-current','page');bar.append(anchor('Home','/'),el('i','','›'),anchor('Writing','/index.html#/writing'),el('i','','›'),current);
   title.before(bar);
  }
  bar.classList.add('jh-bar');bar.setAttribute('aria-label','Breadcrumb');
