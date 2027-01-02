@@ -7,15 +7,15 @@ var app = document.getElementById("app");
 var BLOG = "https://jeffnet.blog/";
 
 function noteId() {
-var fromHash = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
-
-if (/^folder-/.test(fromHash)) { fromHash = ""; }
-var fromPath = decodeURIComponent(location.pathname.replace(/^\/+|\/+$/g, "").replace(/\.html$/, ""));
-
-if (fromPath === "index" || fromPath === "404" || fromPath === "edit") { fromPath = ""; }
-
-    // On /abc123 the id comes from the address; a #something there is only a jump to a heading.
-    return (fromPath || fromHash).replace(/[^a-zA-Z0-9_-]/g, "");
+  // A heading is independent of the note ID. Never repair a bad URL into another ID.
+  try {
+    const path = decodeURIComponent(location.pathname.replace(/^\/|\/$/g, "")).replace(/\.html$/, "");
+    const valid = /^[a-zA-Z0-9_-]+$/;
+    if (path && !["index", "404", "edit"].includes(path)) return valid.test(path) ? path : null;
+    const hash = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+    if (!hash || hash.startsWith("folder-")) return "";
+    return valid.test(hash) ? hash : null;
+  } catch { return null; }
 }
 
 function message(text) {
@@ -766,7 +766,8 @@ if (target) { event.preventDefault(); target.scrollIntoView({ block: "start", be
 
 // Opened as notes.jeffnet.blog/abc123#heading: go to that heading once the note is drawn.
 function jumpToHeading() {
-var hash = decodeURIComponent(location.hash.replace(/^#/, ""));
+let hash;
+try { hash = decodeURIComponent(location.hash.slice(1)); } catch { return; }
 
 if (hash && !/^folder-/.test(hash) && location.pathname.replace(/^\/+|\/+$/g, "") && document.getElementById(hash)) {
 document.getElementById(hash).scrollIntoView({ block: "start" });
@@ -1068,6 +1069,7 @@ var folder = folderQuery();
 
 lastView = viewKey();
 
+if (id === null) { message("This note does not exist, or the link is wrong."); return; }
 if (id) { showNote(id); } else if (folder !== null) { showFolder(folder); } else { showHome(); }
 }
 
@@ -1805,16 +1807,10 @@ if(root){
 })();
 
 function todayLocal() {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-
-  return now.getFullYear() + "-" + month + "-" + day;
+  return nowStamp().slice(0, 10);
 }
 function nowTime() {
-  const now = new Date();
-
-  return String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+  return nowStamp().slice(11);
 }
 function entryStamp(entry) {
   const time = /^\d{1,2}:\d{2}$/.test(entry.time || "") ? entry.time.padStart(5, "0") : "00:00";
@@ -1822,9 +1818,10 @@ function entryStamp(entry) {
   return String(entry.date || "") + " " + time;
 }
 
-// The date and time right now, in the same shape as entryStamp, like "2026-12-04 21:30".
+// Format matches entryStamp, e.g. 2026-12-04 21:30.
+// JEFFNET publication dates use India Standard Time, including on devices abroad.
 function nowStamp() {
-  return todayLocal() + " " + nowTime();
+  return new Date(Date.now() + 330 * 60000).toISOString().slice(0, 16).replace("T", " ");
 }
 
 // A post dated in the future is "scheduled": it stays hidden until its day (and time, if it has one).
@@ -2886,7 +2883,7 @@ body.jr-reading :is(.pa-library,.pa-tl,.side-library,.note-contents) :is(.is-cur
 }
 
 body.jr-reading{
- --p1-rust:#94554b;--p1-focus:#b98434;
+ --p1-rust:var(--pg-rust,#98291f);--p1-focus:var(--pg-rust,#98291f);
 }
 html[data-theme=dark] body.jr-reading{--p1-rust:#e29d91;--p1-focus:#e3b56d}
 @media(prefers-color-scheme:dark){html:not([data-theme=light]) body.jr-reading{--p1-rust:#e29d91;--p1-focus:#e3b56d}}
@@ -3009,6 +3006,19 @@ body.jr-reading :is(.jh-page,.jh-bar,.pa-left,.pa-right,.note-left,.note-side) :
 body.jr-reading :is(.jh-bar,.jh-page>.jh-meta,.jw-tools,.lg-tools) button:hover{background-color:var(--p2-hover)}
 body.jr-reading .jh-page>.jh-meta>.jh-tags a{transition:color 160ms ease,text-decoration-color 160ms ease}
 body.jr-reading .jh-page>.jh-meta>.jh-tags a:is(:hover,:focus-visible){color:var(--text);text-decoration-color:var(--p1-focus)!important}
+/* Reader controls should remain reachable at narrow widths and high zoom. */
+@media screen and (max-width:800px), screen and (pointer:coarse){
+ body.jr-reading .jh-bar .jh-icon,
+ body.jr-reading .jh-page>.jh-meta>button,
+ body.jr-reading .jh-page .jw-tools button{min-width:44px;min-height:44px}
+ body.jr-reading .jh-page>.jh-meta,body.jr-reading .jh-page .jw-tools{flex-wrap:wrap}
+ body.jr-reading .jh-bar .jh-trail{min-width:0}
+ body.jr-reading .jh-page :is(pre,.katex-display){max-width:100%;overflow-x:auto}
+ body.jr-reading .jh-page :is(img,video,iframe){max-width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+ body.jr-reading .jh-page .p1-drawer,body.jr-reading .jh-page .jh-tags a{animation:none;transition:none}
+}
 @media(prefers-reduced-motion:no-preference){
  body.jr-reading :is(.lg-tools,.jw-tools,.jh-bar,.jh-meta) button,
  body.jr-reading :is(.pa-library,.side-library) summary{

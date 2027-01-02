@@ -11,7 +11,7 @@ function publicPosts(rows,now){
   const id=row?.slug;
   if(typeof id!=='string'||!/^([\p{L}\p{N}_.-]+)$/u.test(id))continue;
   if(blocked(row)||blocked(row.props)||String(row.folder||'').split('/').some(s=>s.trim().toLowerCase()==='private')||
-   (row.date&&String(row.date)+' '+(row.time||'00:00')>now)){deny.add(id);continue}
+   (row.date&&String(row.date)+' '+String(row.time||'00:00').padStart(5,'0')>now)){deny.add(id);continue}
   if(!all.has(id))all.set(id,row);
  }
  return [...all.values()].filter(r=>!deny.has(r.slug));
