@@ -978,7 +978,7 @@ wireFilter(node.notes);
 }
 
 // Start the Notes manifest alongside the page data so the first paint can use WebP.
-const j6Manifest=fetch('/reader-images/index.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
+const j6Manifest=Promise.resolve().then(()=>readerIndex(location.origin));
 j6Manifest.then(index=>{
  window.jeffnetImageAttrs=function(src){
   try{
@@ -1895,8 +1895,29 @@ function kbarPlain(item) {
   return item._plain;
 }
 
+// Search rows are immutable for the life of the loaded index. Allow old rows to be collected.
+const searchFields = new WeakMap();
+function foldSearch(value) {
+  return String(value || "").normalize("NFKD").replace(/\p{M}+/gu,"").toLowerCase();
+}
+function indexedFields(item) {
+  if (searchFields.has(item)) return searchFields.get(item);
+  const name = foldSearch(item.title);
+  const aliases = (item.aliases || []).map(foldSearch);
+  const title = [name,...aliases].join(" ");
+  const tags = foldSearch((item.tags || []).join(" "));
+  const path = foldSearch((item.path || []).join("/"));
+  const body = foldSearch(kbarPlain(item));
+  const extra = foldSearch(Object.values(item.props || {}).map(kbarProp).join("\n"));
+  const fields = {name,aliases,title,tags,path,body,hay:[title,tags,path,body,extra].join("\n")};
+  searchFields.set(item,fields);
+  return fields;
+}
 function kbarRun(items, text) {
   const q = kbarParse(text);
+  q.terms = q.terms.map(foldSearch).filter(Boolean);
+  q.not = q.not.map(foldSearch).filter(Boolean);
+  const phrase = q.terms.join(" ");
   const titleOnly = q.filters.some(function (f) { return f.field === "in" && f.value === "title"; });
 
   if (!q.terms.length && !q.not.length && !q.filters.length) { return null; }
@@ -1904,19 +1925,17 @@ function kbarRun(items, text) {
   const out = [];
 
   items.forEach(function (item) {
-    const title = (item.title + " " + (item.aliases || []).join(" ")).toLowerCase();
-    const tags = (item.tags || []).join(" ").toLowerCase();
-    const path = (item.path || []).join("/").toLowerCase();
-    const body = titleOnly ? "" : kbarPlain(item).toLowerCase();
-    const extra = titleOnly ? "" : Object.keys(item.props || {}).map(function (k) { return kbarProp(item.props[k]); }).join(" \n");
-    const hay = title + " \n" + tags + " \n" + path + " \n" + body + " \n" + extra;
+    const fields = indexedFields(item);
+    const {name,aliases,title,tags,path} = fields;
+    const body = titleOnly ? "" : fields.body;
+    const hay = titleOnly ? title : fields.hay;
 
     for (let i = 0; i < q.filters.length; i += 1) {
       const f = q.filters[i];
       let ok = true;
 
-      if (f.field === "tag") { ok = (item.tags || []).some(function (tag) { return tagWithin(tag, f.value); }); }
-      else if (f.field === "folder") { ok = path.indexOf(f.value) !== -1; }
+      if (f.field === "tag") { ok = (item.tags || []).some(function (tag) { return tagWithin(foldSearch(tag), foldSearch(f.value)); }); }
+      else if (f.field === "folder") { ok = path.indexOf(foldSearch(f.value)) !== -1; }
       else if (f.field === "type") { ok = f.value === "unsorted" ? !item.type : item.type === f.value; }
       else if (f.field === "maturity") { ok = item.maturity === f.value; }
       else if (f.field === "kind") { ok = item.kind === f.value; }
@@ -1936,7 +1955,8 @@ function kbarRun(items, text) {
 
     if (q.not.some(function (word) { return hay.indexOf(word) !== -1; })) { return; }
 
-    let score = 1;
+    let score = !phrase ? 1 : name === phrase ? 100 : aliases.includes(phrase) ? 75 :
+      name.startsWith(phrase) ? 40 : name.includes(phrase) ? 25 : 1;
 
     for (let i = 0; i < q.terms.length; i += 1) {
       const term = q.terms[i];
@@ -1944,10 +1964,18 @@ function kbarRun(items, text) {
       if (hay.indexOf(term) === -1) { return; }
 
       if (title.indexOf(term) !== -1) { score += title.indexOf(term) === 0 ? 15 : 10; }
-      if (tags.indexOf(term) !== -1) { score += 6; }
-      if (path.indexOf(term) !== -1) { score += 3; }
+      if (!titleOnly && tags.indexOf(term) !== -1) { score += 6; }
+      if (!titleOnly && path.indexOf(term) !== -1) { score += 3; }
 
-      if (body) { score += Math.min(5, body.split(term).length - 1); }
+      if (body) {
+        let offset = 0;
+        for (let hits=0; hits<5; hits++) {
+          const next = body.indexOf(term,offset);
+          if (next < 0) break;
+          score++;
+          offset = next + term.length;
+        }
+      }
     }
 
     out.push({ item: item, score: score });
@@ -2074,7 +2102,7 @@ function draw(){
    count=rows.length;
    for(const {item} of rows.slice(0,q?50:6)){
     const body=kbarPlain(item)||item.excerpt||'';
-    const pos=Math.max(0,body.toLowerCase().indexOf(found?.terms[0]||'')-38);
+    const pos=Math.max(0,indexedFields(item).body.indexOf(found?.terms[0]||'')-38);
     add(item.title,[item.kind,...item.path,item.date].filter(Boolean).join(' / '),()=>go(item.url),q?(pos?'…':'')+body.slice(pos,pos+135):'');
    }
   }
@@ -2085,9 +2113,7 @@ function draw(){
 async function load(){
  if(pending||loaded)return;
  pending=true;warning='';draw();
- const results=await Promise.allSettled([getPosts(),fetch(notes+'notes.json',{cache:'no-cache'}).then(async r=>{
-  if(!r.ok)throw Error();return (await r.json()).notes;
- })]);
+ const results=await Promise.allSettled([getPosts(),getIndex().then(rows=>{if(!j6Notes)throw Error('Notes unavailable');return rows;})]);
  items=[];
  results.forEach((result,i)=>{
   if(result.status!=='fulfilled'||!Array.isArray(result.value)){warning+=(i?'Notes':'Writings')+' unavailable. ';return}
@@ -2186,7 +2212,7 @@ function j41URL(raw,base){
  if(!raw||raw.startsWith('#'))return;
  try{
   const u=new URL(raw,base);
-  if(u.username||u.password||u.search||!/^https?:$/.test(u.protocol)||u.port)return;
+  if(u.username||u.password||[...u.searchParams.keys()].some(k=>!/^utm_(source|medium|campaign|term|content)$/i.test(k))||!/^https?:$/.test(u.protocol)||u.port)return;
   const p=decodeURIComponent(u.pathname);
   if(u.hostname==='notes.jeffnet.blog'){
    const legacy=p==='/'&&u.hash.match(/^#\/?([\w-]+)$/);
@@ -2213,6 +2239,11 @@ function j41Find(rows,raw,kind){
    const aliases=Array.isArray(x.aliases)?x.aliases:String(x.aliases||'').split(',');
    return (!folder||dir===folder||dir.endsWith('/'+folder))&&[x.title,...aliases].some(n=>norm(n)===title);
   });
+  // Prefer a complete path and current title. Never guess between equally good candidates.
+  const exactFolder=folder&&hits.filter(x=>norm(x.folder||(x.path||[]).join('/'))===folder);
+  if(exactFolder.length)hits=exactFolder;
+  const current=hits.filter(x=>norm(x.title)===title);
+  if(current.length)hits=current;
  }
  return hits.length===1?hits[0]:hits.length?false:null;
 }
@@ -2256,6 +2287,22 @@ function j41Links(root,rows,complete=true){
 function jdOffer(a,key,items){
  if(!a?.isConnected)return;
  a.jdItems={key,items};a.dispatchEvent(new Event('jd-ready'));
+}
+// Share in-flight manifests across article changes without tying a fetch to an old article.
+const readerIndexes = new Map();
+function readerIndex(origin) {
+ const cached=readerIndexes.get(origin);
+ if(cached && cached.until>Date.now())return cached.promise;
+ const entry={until:Date.now()+60000};
+ entry.promise=fetch(origin+'/reader-images/index.json',{cache:'no-cache'}).then(r=>{
+   if(!r.ok)throw Error('Image index unavailable');
+   return r.json();
+ }).catch(()=>{
+   if(readerIndexes.get(origin)===entry)readerIndexes.delete(origin);
+   return {};
+ });
+ readerIndexes.set(origin,entry);
+ return entry.promise;
 }
 ;(function jeffnetReading(){
 'use strict';
@@ -3159,7 +3206,7 @@ function jdModel(rows){
   }
   for(const id of r.links||[])edge('n:'+id,'');
   for(const id of r.posts||[])edge('p:'+id,r.quotes?.[id]?.[0]);
-  const source=r.body.replace(/^```[^\n]*[\s\S]*?^```\s*$/gm,'').replace(/`[^`\n]+`/g,'');
+  const source=r.body.replace(/^~~~[^\n]*[\s\S]*?^~~~\s*$/gm,'').replace(/^```[^\n]*[\s\S]*?^```\s*$/gm,'').replace(/`[^`\n]+`/g,'');
   for(const para of source.split(/\n\s*\n/)){
    for(const m of para.matchAll(/\[\[([^\]|#]+)(?:[^\]]*)\]\]|\[[^\]]*\]\(([^)\s]+)\)|https?:\/\/(?:notes\.)?jeffnet\.blog\/[^\s)\]]+/gi)){
     const raw=(m[1]||m[2]||m[0]).trim();
@@ -3168,7 +3215,7 @@ function jdModel(rows){
      const hit=j41Find(rows,raw.replace(/^(note|post):/i,'').trim(),kind);
      if(hit)edge(hit.key,para);
     }else{
-     const route=j41URL(raw,r.url);
+     const route=j41URL(m[2]?raw:raw.replace(/[.,;:!?]+$/,''),r.url);
      if(route)edge((route.kind==='post'?'p:':'n:')+route.id,para);
     }
    }
@@ -4089,15 +4136,14 @@ function j6Sources(url,entry){
 }
 function j6Images(article,signal){
  if(!article.parentElement)return;
- const indexes=new Map();
- function scan(){
-  for(const img of article.querySelectorAll('img[src]:not([srcset]):not([data-j6]):not(.web-button)')){
+ function scan(root){
+  const selector='img[src]:not([srcset]):not([data-j6]):not(.web-button)';
+  for(const img of root.matches(selector)?[root]:root.querySelectorAll(selector)){
    let url,key;
    try{url=new URL(img.src);key=decodeURIComponent(url.pathname)}catch{continue}
    if(!['https://jeffnet.blog','https://notes.jeffnet.blog',location.origin].includes(url.origin)||!/^\/(images|img)\//.test(key)||img.closest('.comments,.jb,.imgview'))continue;
    img.dataset.j6='pending';
-   if(!indexes.has(url.origin))indexes.set(url.origin,fetch(url.origin+'/reader-images/index.json',{cache:'no-cache',signal}).then(r=>r.ok?r.json():{}).catch(()=>({})));
-   indexes.get(url.origin).then(index=>{
+   readerIndex(url.origin).then(index=>{
     if(signal.aborted||!img.isConnected||img.src!==url.href)return;
     const data=index[key],set=j6Sources(url,data);
     if(!set){img.dataset.j6='original';return}
@@ -4112,9 +4158,9 @@ function j6Images(article,signal){
   }
  }
  const watcher=new MutationObserver(changes=>{
-  if(changes.some(c=>[...c.addedNodes].some(n=>n.nodeType===1&&(n.tagName==='IMG'||n.querySelector('img')))))scan();
+  for(const change of changes)for(const node of change.addedNodes)if(node.nodeType===1 && node.isConnected)scan(node);
  });
- watcher.observe(article,{subtree:true,childList:true});signal.addEventListener('abort',()=>watcher.disconnect(),{once:true});scan();
+ watcher.observe(article,{subtree:true,childList:true});signal.addEventListener('abort',()=>watcher.disconnect(),{once:true});scan(article);
 }
 
 let article,cleanup=()=>{},settings,outline;
